@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Optional
 import tempfile
 import uuid
+import logging
 
 from PyQt5.QtCore import Qt, QThread, pyqtSignal, QTimer, QByteArray
 from PyQt5.QtGui import QPixmap, QImage, QKeySequence
@@ -65,6 +66,7 @@ class RenderWorker(QThread):
 class MainWindow(QMainWindow):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        self.logger = logging.getLogger("SketchVideoStudio")
         self.project = Project()
         self.project_path: Optional[Path] = None
         self.current_scene_index = -1

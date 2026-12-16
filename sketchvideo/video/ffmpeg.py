@@ -5,6 +5,7 @@ from typing import Callable, Optional
 import subprocess
 import shutil
 import sys
+import logging
 
 from PIL import Image
 
@@ -18,6 +19,7 @@ class RenderCancelled(Exception):
 
 class FFmpegEncoder:
     def __init__(self) -> None:
+        self.logger = logging.getLogger("SketchVideoStudio")
         self.ffmpeg = self._find_binary("ffmpeg")
         self.ffprobe = self._find_binary("ffprobe")
         if not self.ffmpeg:
