@@ -5,6 +5,7 @@
 - Repository: `boblixian/SKETCHVIDEO-STUDIO`
 - Main implementation commit: `190c126`
 - Architecture: Python 3.9+ / PyQt5 / Pillow / NumPy / FFmpeg / PyInstaller
+- The macOS Intel release bundles FFmpeg from `imageio-ffmpeg==0.5.1`; its Intel wheel supports older macOS, so no Homebrew install is needed to run the app.
 
 ## Created modules
 

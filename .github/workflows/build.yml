@@ -24,18 +24,21 @@ jobs:
           python-version: "3.9"
           architecture: "x64"
 
-      - name: Verify target and install FFmpeg
+      - name: Verify target architecture
         run: |
           test "$(uname -m)" = "x86_64"
-          brew install ffmpeg
-          test -x "$(command -v ffmpeg)"
-          test -x "$(command -v ffprobe)"
-          ffmpeg -version | head -n 1
 
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade "pip<24.1"
           python -m pip install -r requirements.txt
+
+      - name: Verify bundled FFmpeg
+        run: |
+          FFMPEG_PATH="$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
+          test -x "$FFMPEG_PATH"
+          lipo -archs "$FFMPEG_PATH" | grep -qw x86_64
+          "$FFMPEG_PATH" -version | head -n 1
 
       - name: Run tests
         run: |
@@ -48,10 +51,42 @@ jobs:
           APP="dist/SketchVideoStudio.app"
           test -d "$APP"
           test -x "$APP/Contents/MacOS/SketchVideoStudio"
-          FFMPEG_PATH="$(find "$APP" -type f -name ffmpeg -print -quit)"
+          FFMPEG_PATH="$(find "$APP" -type f -name 'ffmpeg*' -print -quit)"
           test -n "$FFMPEG_PATH"
           lipo -archs "$FFMPEG_PATH" | grep -qw x86_64
           /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist" | grep -qx '10.14'
+
+      - name: Smoke-test packaged app launch
+        run: |
+          python - <<'PY'
+          import os
+          import subprocess
+
+          executable = "dist/SketchVideoStudio.app/Contents/MacOS/SketchVideoStudio"
+          environment = os.environ.copy()
+          environment["QT_QPA_PLATFORM"] = "offscreen"
+          process = subprocess.Popen(
+              [executable],
+              env=environment,
+              stdout=subprocess.PIPE,
+              stderr=subprocess.STDOUT,
+              text=True,
+          )
+          try:
+              output, _ = process.communicate(timeout=10)
+          except subprocess.TimeoutExpired:
+              process.terminate()
+              try:
+                  process.wait(timeout=5)
+              except subprocess.TimeoutExpired:
+                  process.kill()
+                  process.wait()
+              print("Packaged application stayed running during launch smoke test.")
+          else:
+              raise SystemExit(
+                  f"Packaged application exited early ({process.returncode}):\n{output}"
+              )
+          PY
 
       - name: Package app and checksum
         run: |

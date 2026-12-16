@@ -1,27 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
-import os
-import shutil
 import sys
+import imageio_ffmpeg
 
 block_cipher = None
 
-ffmpeg_candidates = [
-    "/usr/local/bin/ffmpeg",
-    "/opt/homebrew/bin/ffmpeg",
-    "/usr/bin/ffmpeg",
-]
-ffmpeg_path = next(
-    (path for path in ffmpeg_candidates if os.path.isfile(path)),
-    shutil.which("ffmpeg"),
-)
-ffprobe_path = shutil.which("ffprobe")
+ffmpeg_path = imageio_ffmpeg.get_ffmpeg_exe()
 
 datas = []
 binaries = []
 if ffmpeg_path:
     binaries.append((ffmpeg_path, "bin"))
-if ffprobe_path:
-    binaries.append((ffprobe_path, "bin"))
 
 a = Analysis(
     ["main.py"],

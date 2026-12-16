@@ -8,7 +8,7 @@ SketchVideo Studio is an offline desktop application for building pencil-style w
 - Intel x86_64
 - Minimum 4 GB RAM
 
-The downloadable Intel `.app` includes the Python runtime and FFmpeg. End users do not need to install Python, Homebrew, FFmpeg, or project dependencies.
+The downloadable Intel `.app` includes the Python runtime and a Mojave-compatible Intel FFmpeg binary. End users do not need to install Python, Homebrew, FFmpeg, or project dependencies.
 
 ## Download and launch (Mac users)
 
@@ -38,11 +38,11 @@ The app is built for Intel x86_64 Macs and targets macOS 10.14 or newer. The rel
 
 ### Run from source (developers only)
 
-Install Homebrew prerequisites:
+Install Python 3.9:
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-brew install python@3.9 ffmpeg
+brew install python@3.9
 ```
 
 Then create an isolated environment:
@@ -72,7 +72,7 @@ On an Intel Mac:
 open dist/SketchVideoStudio.app
 ```
 
-The GitHub Actions workflow builds an Intel app bundle, packages it as a ZIP, and publishes it as a downloadable Release whenever a `v*` tag is pushed. Builds target Mojave, but the workflow runner is a newer macOS version; the application must still be verified on a real Mojave Mac.
+The GitHub Actions workflow builds an Intel app bundle, packages it as a ZIP, and publishes it as a downloadable Release whenever a `v*` tag is pushed. Builds target Mojave and use an Intel FFmpeg wheel marked for macOS 10.9+; the workflow runner is newer, so the finished app must still be verified on a real Mojave Mac.
 
 Unsigned downloads trigger macOS Gatekeeper on first launch. A signed and notarized release requires the maintainer's Apple Developer ID and notarization credentials.
 
@@ -100,11 +100,6 @@ python -m compileall -q main.py sketchvideo tests
 
 ## Testing export
 
-Rendering requires FFmpeg:
-
-```bash
-brew install ffmpeg
-python -m pytest tests/test_rendering.py tests/test_video.py
-```
+Rendering uses the bundled FFmpeg binary; no system FFmpeg installation is required.
 
 The test suite validates project persistence, script splitting, scene matching, layout, animation, audio validation, and FFmpeg command assembly. Actual MP4 encoding should be verified on the target macOS hardware.

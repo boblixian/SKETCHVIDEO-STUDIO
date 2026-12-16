@@ -26,13 +26,24 @@ class FFmpegEncoder:
             raise RuntimeError("FFmpeg was not found. Install FFmpeg with: brew install ffmpeg")
 
     def _find_binary(self, name: str) -> Optional[str]:
-        candidates = [
-            Path(getattr(sys, "_MEIPASS", "")) / "bin" / name,
-            Path("/opt/homebrew/bin") / name,
-            Path("/usr/local/bin") / name,
-            Path("/usr/bin") / name,
-        ]
+        bundle_bin = Path(getattr(sys, "_MEIPASS", "")) / "bin"
+        candidates = [bundle_bin / name]
+        if name == "ffmpeg" and bundle_bin.is_dir():
+            candidates.extend(sorted(bundle_bin.glob("ffmpeg*")))
         for candidate in candidates:
+            if candidate.is_file():
+                return str(candidate)
+        if name == "ffmpeg":
+            try:
+                import imageio_ffmpeg
+
+                candidate = Path(imageio_ffmpeg.get_ffmpeg_exe())
+                if candidate.is_file():
+                    return str(candidate)
+            except (ImportError, RuntimeError) as exc:
+                self.logger.warning("Bundled FFmpeg lookup failed: %s", exc)
+        for directory in ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"):
+            candidate = Path(directory) / name
             if candidate.is_file():
                 return str(candidate)
         found = shutil.which(name)
