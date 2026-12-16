@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
-import glob
 import os
 import shutil
+import sys
 
 block_cipher = None
 
@@ -10,7 +10,10 @@ ffmpeg_candidates = [
     "/opt/homebrew/bin/ffmpeg",
     "/usr/bin/ffmpeg",
 ]
-ffmpeg_path = next((path for path in ffmpeg_candidates if os.path.isfile(path)), shutil.which("ffmpeg"))
+ffmpeg_path = next(
+    (path for path in ffmpeg_candidates if os.path.isfile(path)),
+    shutil.which("ffmpeg"),
+)
 ffprobe_path = shutil.which("ffprobe")
 
 datas = []
@@ -25,7 +28,7 @@ a = Analysis(
     pathex=[],
     binaries=binaries,
     datas=datas,
-    hiddenimports=["PyQt5", "PIL"],
+    hiddenimports=["PyQt5", "PyQt5.QtCore", "PyQt5.QtGui", "PyQt5.QtWidgets", "PIL"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -44,15 +47,16 @@ coll = COLLECT(
     exe, a.binaries, a.zipfiles, a.datas, strip=False, upx=False,
     name="SketchVideoStudio",
 )
-app = BUNDLE(
-    coll,
-    name="SketchVideoStudio.app",
-    icon=None,
-    bundle_identifier="com.sketchvideo.studio",
-    info_plist={
-        "CFBundleShortVersionString": "1.0.0",
-        "CFBundleVersion": "1",
-        "LSMinimumSystemVersion": "10.14",
-        "NSHighResolutionCapable": True,
-    },
-)
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll,
+        name="SketchVideoStudio.app",
+        icon=None,
+        bundle_identifier="com.sketchvideo.studio",
+        info_plist={
+            "CFBundleShortVersionString": "1.0.0",
+            "CFBundleVersion": "1",
+            "LSMinimumSystemVersion": "10.14",
+            "NSHighResolutionCapable": True,
+        },
+    )

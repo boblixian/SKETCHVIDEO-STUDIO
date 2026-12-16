@@ -7,10 +7,17 @@ SketchVideo Studio is an offline desktop application for building pencil-style w
 - macOS 10.14 Mojave
 - Intel x86_64
 - Minimum 4 GB RAM
-- 64-bit Python 3.9+
-- Local FFmpeg executable
 
-The pinned dependency set is intended for Mojave-compatible builds. A binary built on macOS 13 or later is not guaranteed to run on Mojave; build and test the `.app` on Mojave or a Mojave-compatible CI runner.
+The downloadable Intel `.app` includes the Python runtime and FFmpeg. End users do not need to install Python, Homebrew, FFmpeg, or project dependencies.
+
+## Download and launch (Mac users)
+
+1. Download the latest **SketchVideoStudio-macOS-Intel.zip** from [GitHub Releases](https://github.com/boblixian/SKETCHVIDEO-STUDIO/releases/latest).
+2. Double-click the ZIP to extract `SketchVideoStudio.app`.
+3. Drag the app into **Applications**, then double-click it.
+4. On the first launch, macOS may block this unsigned build. Control-click the app, choose **Open**, and confirm **Open** once.
+
+The app is built for Intel x86_64 Macs and targets macOS 10.14 or newer. The release page also includes a SHA-256 checksum file.
 
 ## Features
 
@@ -29,9 +36,9 @@ The pinned dependency set is intended for Mojave-compatible builds. A binary bui
 
 ## macOS setup
 
-### 1. Install prerequisites
+### Run from source (developers only)
 
-Install Homebrew packages:
+Install Homebrew prerequisites:
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
@@ -45,8 +52,6 @@ cd SKETCHVIDEO-STUDIO
 ./install.sh
 ```
 
-### 2. Run from source
-
 ```bash
 ./run.sh
 ```
@@ -58,16 +63,18 @@ source .venv/bin/activate
 python main.py
 ```
 
-### 3. Build a macOS application
+### Build a macOS application
 
-On Mojave:
+On an Intel Mac:
 
 ```bash
 ./build.sh
 open dist/SketchVideoStudio.app
 ```
 
-The script uses PyInstaller, FFmpeg discovery, and `SketchVideoStudio.spec`. Keep FFmpeg available in `PATH` for source runs. For a portable `.app`, install and bundle FFmpeg separately before packaging; the included spec discovers `/opt/homebrew/bin/ffmpeg`, `/usr/local/bin/ffmpeg`, and `/usr/bin/ffmpeg` when available.
+The GitHub Actions workflow builds an Intel app bundle, packages it as a ZIP, and publishes it as a downloadable Release whenever a `v*` tag is pushed. Builds target Mojave, but the workflow runner is a newer macOS version; the application must still be verified on a real Mojave Mac.
+
+Unsigned downloads trigger macOS Gatekeeper on first launch. A signed and notarized release requires the maintainer's Apple Developer ID and notarization credentials.
 
 ## Keyboard shortcuts
 
