@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -406,21 +405,22 @@ private fun PreviewCard(scene: StudioScene?) {
         }
     }
 
-    private fun wrapPreviewText(text: String, paint: android.graphics.Paint, width: Float): List<String> {
-        val lines = mutableListOf<String>()
-        var remaining = text.replace('\n', ' ')
-        while (remaining.isNotBlank() && lines.size < 6) {
-            val count = paint.breakText(remaining, true, width, null).coerceAtLeast(1)
-            var end = count
-            if (count < remaining.length) {
-                val space = remaining.lastIndexOf(' ', count)
-                if (space > 0) end = space
-            }
-            lines += remaining.take(end).trim()
-            remaining = remaining.drop(end).trimStart()
+}
+
+private fun wrapPreviewText(text: String, paint: android.graphics.Paint, width: Float): List<String> {
+    val lines = mutableListOf<String>()
+    var remaining = text.replace('\n', ' ')
+    while (remaining.isNotBlank() && lines.size < 6) {
+        val count = paint.breakText(remaining, true, width, null).coerceAtLeast(1)
+        var end = count
+        if (count < remaining.length) {
+            val space = remaining.lastIndexOf(' ', count)
+            if (space > 0) end = space
         }
-        return lines
+        lines += remaining.take(end).trim()
+        remaining = remaining.drop(end).trimStart()
     }
+    return lines
 }
 
 @Composable
