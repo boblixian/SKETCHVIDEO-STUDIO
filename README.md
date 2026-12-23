@@ -1,6 +1,24 @@
 # SketchVideo Studio
 
-SketchVideo Studio is an offline desktop application for building pencil-style whiteboard animation videos. It imports scripts and images, creates editable scenes, previews hand-drawn animation, mixes local audio, and exports MP4 or green-chromakey video.
+SketchVideo Studio includes a native Android app and an offline desktop application for building pencil-style whiteboard animation videos. The Android project lives in `app/` and is a Kotlin/Jetpack Compose application; it is not a WebView.
+
+## Android app
+
+The Android app supports Android 8.0+ (API 26), ARM64 and other Android ABIs supported by the device's H.264 encoder. It provides Room-backed projects, editable and reorderable scenes, offline script outlines, image import, preview, background MP4 rendering, and configurable AI connections.
+
+Build a debug APK with Android Studio or from a machine with JDK 17 and Android SDK Platform 35:
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions also builds and uploads this APK for Android-related pushes and pull requests.
+
+**Android limitations:** offline script outlines use deterministic templates and do not require a model, but are not an on-device language model. GGUF files can be imported and managed, but this build does not include a llama.cpp/ONNX text-generation runtime. Cloud adapters are implemented for Ollama, Gemini, Anthropic, and OpenAI-compatible endpoints; provider services require the user's own credentials. Android export currently renders silent 720p H.264 video; audio mixing, 1080p export, image generation, and local model inference are not implemented.
+
+## Desktop app
+
+The desktop app is an offline application for building pencil-style whiteboard animation videos. It imports scripts and images, creates editable scenes, previews hand-drawn animation, mixes local audio, and exports MP4 or green-chromakey video.
 
 ## Supported platform
 
