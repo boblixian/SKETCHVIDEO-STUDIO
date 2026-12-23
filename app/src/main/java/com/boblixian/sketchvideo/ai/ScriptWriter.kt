@@ -11,7 +11,7 @@ object ScriptWriter {
         val beats = listOf(
             "Start with a clear question: what should the viewer understand about $topic?",
             "Introduce the key idea behind $topic using one simple example.",
-            "Show how the idea works, one step at a time, and connect each step to the next.",
+            "Show how $topic works, one step at a time, and connect each step to the next.",
             "Recap the main takeaway about $topic and invite the viewer to explore further.",
         )
         return (0 until request.sceneCount.coerceIn(1, 12)).map { index ->
