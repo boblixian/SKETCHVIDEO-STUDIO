@@ -285,7 +285,7 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Project title") },
                     singleLine = true,
-                }
+                )
                 OutlinedTextField(
                     value = current.topic,
                     onValueChange = { saveProject(current.copy(topic = it)) },
