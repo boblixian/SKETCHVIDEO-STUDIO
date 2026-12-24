@@ -18,8 +18,10 @@ import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 import com.boblixian.sketchvideo.domain.ExportProject
+import com.boblixian.sketchvideo.domain.SceneTransition
 import com.boblixian.sketchvideo.domain.SceneLayout
 import com.boblixian.sketchvideo.domain.StudioScene
+import com.boblixian.sketchvideo.animation.TypewriterProgress
 
 class WhiteboardRenderer(private val context: Context) {
     suspend fun render(
@@ -48,12 +50,18 @@ class WhiteboardRenderer(private val context: Context) {
         var inputEnded = false
         var frameIndex = 0
         var lastProgress = -1
-        val framesPerScene = project.scenes.sumOf { it.durationSeconds.coerceIn(2, 20) * project.fps }
+        require(project.fps in setOf(24, 30)) { "Choose 24 or 30 FPS." }
+        val framesPerScene = project.scenes.sumOf { it.durationSeconds.coerceIn(2, 60) * project.fps }
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
+        val previousFrameBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val previousFrameCanvas = Canvas(previousFrameBitmap)
+        val currentFrameBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val currentFrameCanvas = Canvas(currentFrameBitmap)
         val pixels = IntArray(width * height)
         val buffer = ByteArray(width * height * 3 / 2)
         var image: Bitmap? = null
+        var previousImage: Bitmap? = null
 
         try {
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -82,9 +90,43 @@ class WhiteboardRenderer(private val context: Context) {
                             if (frameInScene == 0) {
                                 image?.recycle()
                                 image = loadImage(scene)
+                                previousImage?.recycle()
+                                previousImage = if (
+                                    sceneIndex > 0 && scene.transition == SceneTransition.FADE
+                                ) loadImage(project.scenes[sceneIndex - 1]) else null
                             }
-                            val sceneFrames = scene.durationSeconds.coerceIn(2, 20) * project.fps
-                            drawFrame(canvas, scene, image, frameInScene.toFloat() / sceneFrames, sceneIndex + 1)
+                            val sceneFrames = scene.durationSeconds.coerceIn(2, 60) * project.fps
+                            val elapsedSeconds = frameInScene.toFloat() / project.fps
+                            val sceneProgress = frameInScene.toFloat() / sceneFrames
+                            val drawProgress = (elapsedSeconds / scene.drawDurationSeconds.coerceIn(1, 60)).coerceIn(0f, 1f)
+                            val fadeFrames = if (scene.transition == SceneTransition.FADE && sceneIndex > 0) {
+                                (project.fps * 0.5f).toInt().coerceAtLeast(1)
+                            } else {
+                                0
+                            }
+                            if (fadeFrames > 0 && frameInScene < fadeFrames) {
+                                val previous = project.scenes[sceneIndex - 1]
+                                drawFrame(
+                                    previousFrameCanvas,
+                                    previous,
+                                    previousImage,
+                                    1f,
+                                    1f,
+                                    sceneIndex,
+                                )
+                                drawFrame(currentFrameCanvas, scene, image, sceneProgress, drawProgress, sceneIndex + 1)
+                                val alpha = (255 * (frameInScene + 1f) / fadeFrames).toInt().coerceIn(0, 255)
+                                canvas.drawColor(Color.BLACK)
+                                canvas.drawBitmap(
+                                    previousFrameBitmap,
+                                    0f,
+                                    0f,
+                                    Paint().apply { this.alpha = 255 - alpha },
+                                )
+                                canvas.drawBitmap(currentFrameBitmap, 0f, 0f, Paint().apply { this.alpha = alpha })
+                            } else {
+                                drawFrame(canvas, scene, image, sceneProgress, drawProgress, sceneIndex + 1)
+                            }
                             bitmapToYuv(bitmap, inputBuffer, colorFormat, pixels, buffer, width, height)
                             codec.queueInputBuffer(
                                 inputIndex,
@@ -135,6 +177,9 @@ class WhiteboardRenderer(private val context: Context) {
             onProgress(100)
         } finally {
             imageCleanup(bitmap, image)
+            previousImage?.takeIf { !it.isRecycled }?.recycle()
+            previousFrameBitmap.recycle()
+            currentFrameBitmap.recycle()
             runCatching { codec.stop() }
             codec.release()
             if (muxerStarted) runCatching { muxer?.stop() }
@@ -161,21 +206,22 @@ class WhiteboardRenderer(private val context: Context) {
         scene: StudioScene,
         image: Bitmap?,
         progress: Float,
+        drawProgress: Float,
         sceneNumber: Int,
     ) {
         val width = canvas.width.toFloat()
         val height = canvas.height.toFloat()
-        canvas.drawColor(Color.WHITE)
+        canvas.drawColor(scene.resolveColor(scene.backgroundColor))
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(28, 31, 38)
+            color = scene.resolveColor(scene.textColor)
             textSize = 52f
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         }
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(50, 54, 63)
-            textSize = 34f
+            color = scene.resolveColor(scene.textColor)
+            textSize = scene.textSizeSp.coerceIn(18, 64).toFloat()
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-            strokeWidth = 3f
+            strokeWidth = if (scene.animation == com.boblixian.sketchvideo.domain.DrawingStyle.MARKER) 5f else 3f
         }
         val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(63, 104, 255)
@@ -183,8 +229,15 @@ class WhiteboardRenderer(private val context: Context) {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
         }
-        canvas.drawText(scene.title.take(40), 76f, 108f, titlePaint)
-        canvas.drawLine(76f, 134f, width - 76f, 134f, accent)
+        var fittedTitleLines = wrap(scene.title, titlePaint, width - 152f)
+        while (fittedTitleLines.size > 2 && titlePaint.textSize > 24f) {
+            titlePaint.textSize -= 2f
+            fittedTitleLines = wrap(scene.title, titlePaint, width - 152f)
+        }
+        fittedTitleLines.take(2).forEachIndexed { index, line ->
+            canvas.drawText(line, 76f, 88f + index * (titlePaint.textSize * 1.15f), titlePaint)
+        }
+        canvas.drawLine(76f, 150f, width - 76f, 150f, accent)
 
         val hasImage = image != null && scene.layout != SceneLayout.TEXT_ONLY
         val textLeft = if (hasImage && scene.layout == SceneLayout.TEXT_AND_IMAGE) width * 0.53f else 76f
@@ -195,28 +248,58 @@ class WhiteboardRenderer(private val context: Context) {
             } else {
                 RectF(width * 0.2f, 180f, width * 0.8f, height - 120f)
             }
-            canvas.drawBitmap(image, null, target, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                isFilterBitmap = true
-            })
+            canvas.save()
+            canvas.rotate(scene.imageRotationDegrees.coerceIn(-180, 180).toFloat(), target.centerX(), target.centerY())
+            val scale = scene.imageScale.coerceIn(0.5f, 2f)
+            val scaled = RectF(
+                target.centerX() - target.width() * scale / 2f,
+                target.centerY() - target.height() * scale / 2f,
+                target.centerX() + target.width() * scale / 2f,
+                target.centerY() + target.height() * scale / 2f,
+            )
+            canvas.drawBitmap(image, null, scaled, Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true })
+            canvas.restore()
             canvas.drawRoundRect(target, 14f, 14f, accent)
         }
 
         if (scene.layout != SceneLayout.IMAGE_ONLY) {
-            val lines = wrap(scene.narration.ifBlank { "Add narration to this scene." }, bodyPaint, textRight - textLeft)
-            val visibleCharacters = (scene.narration.length * progress).toInt()
-            var consumed = 0
+            val narration = scene.narration.ifBlank { "Add narration to this scene." }
+            val maximumLines = ((height - 300f) / (bodyPaint.textSize * 1.6f)).toInt().coerceAtLeast(1)
+            var lines = wrap(narration, bodyPaint, textRight - textLeft)
+            while (lines.size > maximumLines && bodyPaint.textSize > 18f) {
+                bodyPaint.textSize = (bodyPaint.textSize - 2f).coerceAtLeast(18f)
+                lines = wrap(narration, bodyPaint, textRight - textLeft)
+            }
+            require(lines.size <= maximumLines) {
+                "Narration in scene $sceneNumber is too long for the frame. Split it into multiple scenes."
+            }
+            val totalCharacters = lines.sumOf { it.codePointCount(0, it.length) }
+            val visibleCharacters = (totalCharacters * drawProgress).toInt().coerceIn(0, totalCharacters)
+            var revealed = 0
+            var pencilX = textLeft
+            var pencilY = 220f
             lines.forEachIndexed { index, line ->
-                val shown = (visibleCharacters - consumed).coerceIn(0, line.length)
+                val lineCharacters = line.codePointCount(0, line.length)
+                val shown = (visibleCharacters - revealed).coerceIn(0, lineCharacters)
                 if (shown > 0) {
-                    val y = 220f + index * 54f
+                    val y = 220f + index * (bodyPaint.textSize * 1.6f)
+                    val shownText = TypewriterProgress.prefix(line, shown)
                     canvas.save()
-                    canvas.clipRect(textLeft, y - 42f, textRight, y + 14f)
-                    canvas.drawText(line, textLeft, y, bodyPaint)
-                    val revealX = textLeft + bodyPaint.measureText(line.take(shown))
-                    canvas.drawLine(max(textLeft, revealX - 3f), y + 8f, revealX + 4f, y + 8f, accent)
+                    canvas.clipRect(textLeft, y - bodyPaint.textSize, textRight, y + bodyPaint.textSize * 0.35f)
+                    canvas.drawText(shownText, textLeft, y, bodyPaint)
+                    pencilX = textLeft + bodyPaint.measureText(shownText)
+                    pencilY = y
                     canvas.restore()
                 }
-                consumed += line.length
+                revealed += lineCharacters
+            }
+            if (drawProgress < 1f && visibleCharacters > 0) {
+                val pencil = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = scene.resolveColor(scene.textColor)
+                    strokeWidth = 5f
+                    strokeCap = Paint.Cap.ROUND
+                }
+                canvas.drawLine(pencilX - 4f, pencilY + 8f, pencilX + 8f, pencilY - 2f, pencil)
             }
         }
         val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -233,7 +316,7 @@ class WhiteboardRenderer(private val context: Context) {
     private fun wrap(text: String, paint: Paint, maxWidth: Float): List<String> {
         val result = mutableListOf<String>()
         var remaining = text.replace('\n', ' ')
-        while (remaining.isNotEmpty() && result.size < 7) {
+        while (remaining.isNotEmpty()) {
             val count = paint.breakText(remaining, true, maxWidth, null).coerceAtLeast(1)
             var end = count
             if (count < remaining.length) {
@@ -313,4 +396,7 @@ class WhiteboardRenderer(private val context: Context) {
         image?.takeIf { !it.isRecycled }?.recycle()
         bitmap.takeIf { !it.isRecycled }?.recycle()
     }
+
+    private fun StudioScene.resolveColor(value: String): Int =
+        runCatching { Color.parseColor(value) }.getOrDefault(Color.WHITE)
 }

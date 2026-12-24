@@ -11,13 +11,23 @@ data class StudioScene(
     val durationSeconds: Int = 5,
     val layout: SceneLayout = SceneLayout.TEXT_ONLY,
     val animation: DrawingStyle = DrawingStyle.PENCIL,
+    val drawDurationSeconds: Int = 3,
+    val backgroundColor: String = "#FFFFFF",
+    val textColor: String = "#32363F",
+    val textSizeSp: Int = 34,
+    val imageScale: Float = 1f,
+    val imageRotationDegrees: Int = 0,
+    val transition: SceneTransition = SceneTransition.CUT,
 )
 
 @Serializable
 enum class SceneLayout { TEXT_ONLY, IMAGE_ONLY, TEXT_AND_IMAGE }
 
 @Serializable
-enum class DrawingStyle { PENCIL }
+enum class DrawingStyle { PENCIL, MARKER }
+
+@Serializable
+enum class SceneTransition { CUT, FADE }
 
 @Serializable
 data class ScriptRequest(

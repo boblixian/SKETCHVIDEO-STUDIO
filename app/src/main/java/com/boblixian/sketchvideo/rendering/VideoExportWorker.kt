@@ -24,10 +24,13 @@ class VideoExportWorker(context: Context, params: WorkerParameters) : CoroutineW
         } catch (error: Exception) {
             return Result.failure(errorData("Could not read project scenes: ${error.message}"))
         }
+        val width = inputData.getInt(KEY_WIDTH, 1280)
+        val height = inputData.getInt(KEY_HEIGHT, 720)
+        val fps = inputData.getInt(KEY_FPS, 24)
         val file = java.io.File(applicationContext.cacheDir, "export-$id.mp4")
         return try {
             WhiteboardRenderer(applicationContext).render(
-                ExportProject(project.title, scenes),
+                ExportProject(project.title, scenes, width = width, height = height, fps = fps),
                 file,
                 onProgress = { percent -> setProgress(androidx.work.workDataOf(KEY_PROGRESS to percent)) },
                 isCancelled = { isStopped },
@@ -55,5 +58,8 @@ class VideoExportWorker(context: Context, params: WorkerParameters) : CoroutineW
         const val KEY_OUTPUT_URI = "output_uri"
         const val KEY_PROGRESS = "progress"
         const val KEY_ERROR = "error"
+        const val KEY_WIDTH = "width"
+        const val KEY_HEIGHT = "height"
+        const val KEY_FPS = "fps"
     }
 }

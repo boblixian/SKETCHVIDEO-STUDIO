@@ -4,7 +4,7 @@ SketchVideo Studio includes a native Android app and an offline desktop applicat
 
 ## Android app
 
-The Android app supports Android 8.0+ (API 26), ARM64 and other Android ABIs supported by the device's H.264 encoder. It provides Room-backed projects, editable and reorderable scenes, offline script outlines, image import, preview, background MP4 rendering, and configurable AI connections.
+The Android app supports Android 8.0+ (API 26), ARM64 and other Android ABIs supported by the device's H.264 encoder. It provides Room-backed projects and a manual-first scene editor: write or revise every title and narration, import a plain-text script (blank paragraphs become scenes), add/reorder/duplicate/delete scenes, import multiple images, choose text/image layouts, and tune per-scene duration, character-by-character handwriting time, text size/color, background, marker/pencil appearance, image scale/rotation, and cut/fade transitions. Preview a selected scene and export the entire timeline as 720p/1080p MP4 at 24/30 fps in a cancellable background job.
 
 Build a debug APK with Android Studio or from a machine with JDK 17 and Android SDK Platform 35:
 
@@ -14,7 +14,7 @@ Build a debug APK with Android Studio or from a machine with JDK 17 and Android 
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions also builds and uploads this APK for Android-related pushes and pull requests.
 
-**Android limitations:** offline script outlines use deterministic templates and do not require a model, but are not an on-device language model. GGUF files can be imported and managed, but this build does not include a llama.cpp/ONNX text-generation runtime. Cloud adapters are implemented for Ollama, Gemini, Anthropic, and OpenAI-compatible endpoints; provider services require the user's own credentials. Android export currently renders silent 720p H.264 video; audio mixing, 1080p export, image generation, and local model inference are not implemented.
+**Android limitations:** offline script outlines use deterministic templates and do not require a model, but are not an on-device language model. GGUF files can be imported and managed, but this build does not include a llama.cpp/ONNX text-generation runtime. Cloud adapters are implemented for Ollama, Gemini, Anthropic, and OpenAI-compatible endpoints; provider services require the user's own credentials. Android exports currently contain no audio; audio mixing, image generation, local model inference, and a full multi-track keyframe editor are not implemented.
 
 ## Desktop app
 
