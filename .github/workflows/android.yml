@@ -57,9 +57,9 @@ jobs:
         run: |
           ./gradlew --no-daemon connectedDebugAndroidTest
           mkdir -p app/build/handwriting-frame-data
-          adb pull /sdcard/Android/data/com.boblixian.sketchvideo/files/handwriting-samples app/build/handwriting-frame-data
+          adb pull /sdcard/Pictures/SketchVideoHandwriting app/build/handwriting-frame-data
           mkdir -p app/build/handwriting-samples
-          for sample in app/build/handwriting-frame-data/handwriting-samples/sample_*; do
+          for sample in app/build/handwriting-frame-data/SketchVideoHandwriting/sample_*; do
             name="$(basename "$sample")"
             ffmpeg -y -loglevel error -framerate 15 -i "$sample/frame_%03d.png" -c:v libx264 -pix_fmt yuv420p "app/build/handwriting-samples/$name.mp4"
           done

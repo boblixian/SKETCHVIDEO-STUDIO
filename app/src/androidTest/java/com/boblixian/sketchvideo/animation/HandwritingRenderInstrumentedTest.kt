@@ -1,8 +1,10 @@
 package com.boblixian.sketchvideo.animation
 
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.boblixian.sketchvideo.domain.HandwritingStyle
@@ -10,7 +12,6 @@ import com.boblixian.sketchvideo.domain.PenTool
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class HandwritingRenderInstrumentedTest {
@@ -24,9 +25,6 @@ class HandwritingRenderInstrumentedTest {
             "Москва — столица России. 2026 год.",
         )
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val output = File(context.getExternalFilesDir(null), "handwriting-samples")
-        output.deleteRecursively()
-        assertTrue("Could not create handwriting sample directory.", output.mkdirs())
 
         examples.forEachIndexed { sampleIndex, text ->
             val layout = TextLayoutEngine.layout(
@@ -43,7 +41,6 @@ class HandwritingRenderInstrumentedTest {
             val penStart = requireNotNull(PenMotionController.positionAt(timed, 0L))
             assertTrue("Missing initial pen position for sample $sampleIndex.", penStart.isDown)
             val prepared = HandwritingRenderer.prepare(timed, .72f, 80f, 100f)
-            val sampleDirectory = File(output, "sample_$sampleIndex").apply { mkdirs() }
             val inkPixels = IntArray(FRAME_COUNT)
 
             repeat(FRAME_COUNT) { frame ->
@@ -65,9 +62,18 @@ class HandwritingRenderInstrumentedTest {
                 if (frame == 0) {
                     assertPenTipAt(bitmap, penStart.x + 80f, penStart.y + 100f)
                 }
-                File(sampleDirectory, "frame_${frame.toString().padStart(3, '0')}.png")
-                    .outputStream()
-                    .use { stream -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream) }
+                val relativePath = "Pictures/SketchVideoHandwriting/sample_$sampleIndex"
+                val uri = context.contentResolver.insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, "frame_${frame.toString().padStart(3, '0')}.png")
+                        put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                    },
+                ) ?: error("Could not create a sample frame in MediaStore.")
+                val saved = context.contentResolver.openOutputStream(uri)
+                    ?.use { stream -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream) } == true
+                check(saved) { "Could not write sample frame to MediaStore." }
                 bitmap.recycle()
             }
             assertTrue("Sample $sampleIndex did not draw strokes over time.", inkPixels[15] > inkPixels[0])
