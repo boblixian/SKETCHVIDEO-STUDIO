@@ -37,9 +37,32 @@ jobs:
       - name: Install Android SDK
         run: |
           yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-35;google_apis;x86_64"
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
       - name: Run unit tests and build debug APK
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
+      - name: Start Android emulator
+        run: |
+          echo "no" | avdmanager create avd --force --name handwriting-test --package "system-images;android-35;google_apis;x86_64" --device pixel_2
+          "$ANDROID_HOME/emulator/emulator" -avd handwriting-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect &
+          adb wait-for-device
+          for attempt in $(seq 1 100); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell settings put global animator_duration_scale 0
+      - name: Render sample handwriting animations on Android
+        run: |
+          ./gradlew --no-daemon connectedDebugAndroidTest
+          mkdir -p app/build/handwriting-frame-data
+          adb pull /sdcard/Android/data/com.boblixian.sketchvideo/files/handwriting-samples app/build/handwriting-frame-data
+          mkdir -p app/build/handwriting-samples
+          for sample in app/build/handwriting-frame-data/handwriting-samples/sample_*; do
+            name="$(basename "$sample")"
+            ffmpeg -y -loglevel error -framerate 15 -i "$sample/frame_%03d.png" -c:v libx264 -pix_fmt yuv420p "app/build/handwriting-samples/$name.mp4"
+          done
       - name: Verify APK signature and package
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
@@ -49,5 +72,11 @@ jobs:
         with:
           name: SketchVideoStudio-Android-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SketchVideoStudio-Handwriting-samples
+          path: app/build/handwriting-samples/*.mp4
           if-no-files-found: error
           retention-days: 30
