@@ -6,10 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.RectF
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -69,10 +66,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.boblixian.sketchvideo.ai.AiManager
-import com.boblixian.sketchvideo.animation.TypewriterProgress
+import com.boblixian.sketchvideo.animation.HandwritingLayoutOptions
+import com.boblixian.sketchvideo.animation.HandwritingRenderer
+import com.boblixian.sketchvideo.animation.PreparedHandwritingPlan
+import com.boblixian.sketchvideo.animation.StrokeSequencer
+import com.boblixian.sketchvideo.animation.TextLayoutEngine
 import com.boblixian.sketchvideo.data.ProjectEntity
 import com.boblixian.sketchvideo.data.ProjectRepository
 import com.boblixian.sketchvideo.domain.DrawingStyle
+import com.boblixian.sketchvideo.domain.HandwritingStyle
+import com.boblixian.sketchvideo.domain.PenTool
 import com.boblixian.sketchvideo.domain.SceneLayout
 import com.boblixian.sketchvideo.domain.SceneTransition
 import com.boblixian.sketchvideo.domain.ScriptImporter
@@ -96,6 +99,7 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
     var workInfo by remember { mutableStateOf<WorkInfo?>(null) }
     var imageTarget by remember { mutableStateOf<String?>(null) }
     var previewSceneId by remember { mutableStateOf<String?>(null) }
+    var previewPlaying by remember { mutableStateOf(true) }
     var showExportSettings by remember { mutableStateOf(false) }
     var exportResolution by remember { mutableStateOf("720p") }
     var exportFps by remember { mutableStateOf("24 fps") }
@@ -296,8 +300,16 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
                 )
             }
             item {
-                Text("Live preview · select any scene below", fontWeight = FontWeight.SemiBold)
-                PreviewCard(scenes.firstOrNull { it.id == previewSceneId } ?: scenes.firstOrNull())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Live preview · stroke-by-stroke", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { previewPlaying = !previewPlaying }) {
+                        Text(if (previewPlaying) "Pause" else "Write")
+                    }
+                }
+                PreviewCard(
+                    scenes.firstOrNull { it.id == previewSceneId } ?: scenes.firstOrNull(),
+                    previewPlaying,
+                )
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -430,8 +442,21 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
 }
 
 @Composable
-private fun PreviewCard(scene: StudioScene?) {
+private fun PreviewCard(scene: StudioScene?, playing: Boolean) {
     val context = LocalContext.current
+    val handwritingProgress = remember(scene?.id) { Animatable(0f) }
+    val handwritingPlanCache = remember { linkedMapOf<PreviewPlanKey, PreparedHandwritingPlan>() }
+    LaunchedEffect(scene?.id, playing, scene?.drawDurationSeconds) {
+        if (playing && scene != null) {
+            if (handwritingProgress.value >= 1f) handwritingProgress.snapTo(0f)
+            handwritingProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(scene.drawDurationSeconds.coerceIn(1, 60) * 1_000),
+            )
+        } else {
+            handwritingProgress.stop()
+        }
+    }
     val previewImage by produceState<Bitmap?>(initialValue = null, scene?.imageUri) {
         value = withContext(Dispatchers.IO) {
             val uri = scene?.imageUri?.let(android.net.Uri::parse) ?: return@withContext null
@@ -448,13 +473,6 @@ private fun PreviewCard(scene: StudioScene?) {
     DisposableEffect(previewImage) {
         onDispose { previewImage?.takeIf { !it.isRecycled }?.recycle() }
     }
-    val transition = rememberInfiniteTransition(label = "preview")
-    val progress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween((scene?.drawDurationSeconds ?: 3).coerceIn(1, 60) * 1000), RepeatMode.Restart),
-        label = "drawProgress",
-    )
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -472,11 +490,6 @@ private fun PreviewCard(scene: StudioScene?) {
                     .getOrDefault(android.graphics.Color.DKGRAY)
                 textSize = size.width * .065f
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-            }
-            val bodyPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = runCatching { android.graphics.Color.parseColor(scene?.textColor ?: "#32363F") }
-                    .getOrDefault(android.graphics.Color.DKGRAY)
-                textSize = size.width * ((scene?.textSizeSp ?: 34) / 720f)
             }
             native.drawText(scene?.title ?: "A whiteboard story", 8f, size.height * .28f, titlePaint)
             val image = previewImage
@@ -503,61 +516,60 @@ private fun PreviewCard(scene: StudioScene?) {
                 native.restore()
             }
             val text = scene?.narration ?: "Add scenes to preview your animation."
-            var pencilX = 8f
-            var pencilY = size.height * .5f
             if (scene?.layout != SceneLayout.IMAGE_ONLY) {
                 val textStart = if (scene?.layout == SceneLayout.TEXT_AND_IMAGE) size.width * .52f else 8f
-                pencilX = textStart
-                pencilY = size.height * .5f
                 val textWidth = size.width - textStart - 8f
-                val lines = wrapPreviewText(text, bodyPaint, textWidth).take(4)
-                val totalCharacters = lines.sumOf { it.codePointCount(0, it.length) }
-                val visibleCharacters = TypewriterProgress.visibleCodePoints(lines.joinToString("\n"), progress)
-                native.save()
-                native.clipRect(textStart, size.height * .42f, textStart + textWidth, size.height * .9f)
-                var revealed = 0
-                lines.forEachIndexed { index, line ->
-                    val baseline = size.height * (.5f + index * (scene?.textSizeSp ?: 34) * 1.6f / 720f)
-                    val lineCharacters = line.codePointCount(0, line.length)
-                    val visibleOnLine = (visibleCharacters - revealed).coerceIn(0, lineCharacters)
-                    val shownText = TypewriterProgress.prefix(line, visibleOnLine)
-                    if (shownText.isNotEmpty()) {
-                        native.drawText(shownText, textStart, baseline, bodyPaint)
-                        pencilX = textStart + bodyPaint.measureText(shownText)
-                        pencilY = baseline
-                    }
-                    revealed += lineCharacters
+                val planKey = PreviewPlanKey(scene, size.width.toInt(), size.height.toInt())
+                if (planKey !in handwritingPlanCache) handwritingPlanCache.clear()
+                val preparedPlan = handwritingPlanCache.getOrPut(planKey) {
+                    val textSize = (scene?.textSizeSp ?: 34) * size.width / 720f
+                    val durationSeconds = (scene?.drawDurationSeconds ?: 3).coerceIn(1, 60)
+                    val layout = TextLayoutEngine.layout(
+                        HandwritingLayoutOptions(
+                            text = text,
+                            width = textWidth,
+                            height = size.height * .49f,
+                            textSize = textSize,
+                            style = scene?.handwritingStyle ?: HandwritingStyle.NATURAL,
+                            slant = scene?.handwritingSlant ?: .12f,
+                            letterSpacing = scene?.letterSpacing ?: .08f,
+                            wordSpacing = scene?.wordSpacing ?: .55f,
+                            variation = scene?.naturalVariation ?: .12f,
+                        ),
+                    )
+                    val timedPlan = StrokeSequencer.sequence(
+                        layout,
+                        durationSeconds * 1_000L,
+                        scene?.penPauseMillis ?: 90,
+                        scene?.handwritingStyle ?: HandwritingStyle.NATURAL,
+                    )
+                    HandwritingRenderer.prepare(
+                        timedPlan,
+                        scene?.movementSmoothness ?: .72f,
+                        offsetX = textStart,
+                        offsetY = size.height * .46f,
+                    )
                 }
+                native.save()
+                native.clipRect(textStart, size.height * .42f, textStart + textWidth, size.height * .94f)
+                HandwritingRenderer.draw(
+                    canvas = native,
+                    plan = preparedPlan,
+                    elapsedMillis = (handwritingProgress.value * preparedPlan.durationMillis).toLong(),
+                    inkColor = runCatching {
+                        android.graphics.Color.parseColor(scene?.textColor ?: "#32363F")
+                    }.getOrDefault(android.graphics.Color.DKGRAY),
+                    thickness = (scene?.handwritingThickness ?: 3f) * size.width / 1280f,
+                    tool = scene?.penTool ?: PenTool.BALLPOINT,
+                )
                 native.restore()
             }
-            val pencilPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.rgb(63, 104, 255)
-                style = android.graphics.Paint.Style.STROKE
-                strokeWidth = 4f
-            }
-            if (progress < 1f) {
-                native.drawLine(pencilX - 3f, pencilY + 7f, pencilX + 8f, pencilY - 4f, pencilPaint)
-            }
         }
     }
 
 }
 
-private fun wrapPreviewText(text: String, paint: android.graphics.Paint, width: Float): List<String> {
-    val lines = mutableListOf<String>()
-    var remaining = text.replace('\n', ' ')
-    while (remaining.isNotBlank() && lines.size < 6) {
-        val count = paint.breakText(remaining, true, width, null).coerceAtLeast(1)
-        var end = count
-        if (count < remaining.length) {
-            val space = remaining.lastIndexOf(' ', count)
-            if (space > 0) end = space
-        }
-        lines += remaining.take(end).trim()
-        remaining = remaining.drop(end).trimStart()
-    }
-    return lines
-}
+private data class PreviewPlanKey(val scene: StudioScene?, val width: Int, val height: Int)
 
 @Composable
 private fun SceneCard(
@@ -603,13 +615,21 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
     var duration by remember(scene.id) { mutableStateOf(scene.durationSeconds.toString()) }
     var drawDuration by remember(scene.id) { mutableStateOf(scene.drawDurationSeconds.toString()) }
     var textSize by remember(scene.id) { mutableStateOf(scene.textSizeSp.toString()) }
+    var handwritingSlant by remember(scene.id) { mutableStateOf(scene.handwritingSlant.toString()) }
+    var handwritingThickness by remember(scene.id) { mutableStateOf(scene.handwritingThickness.toString()) }
+    var letterSpacing by remember(scene.id) { mutableStateOf(scene.letterSpacing.toString()) }
+    var wordSpacing by remember(scene.id) { mutableStateOf(scene.wordSpacing.toString()) }
+    var smoothness by remember(scene.id) { mutableStateOf(scene.movementSmoothness.toString()) }
+    var variation by remember(scene.id) { mutableStateOf(scene.naturalVariation.toString()) }
+    var pauseMillis by remember(scene.id) { mutableStateOf(scene.penPauseMillis.toString()) }
     var imageScale by remember(scene.id) { mutableStateOf(scene.imageScale.toString()) }
     var imageRotation by remember(scene.id) { mutableStateOf(scene.imageRotationDegrees.toString()) }
     var layout by remember(scene.id) { mutableStateOf(scene.layout) }
-    var animation by remember(scene.id) { mutableStateOf(scene.animation) }
     var backgroundColor by remember(scene.id) { mutableStateOf(scene.backgroundColor) }
     var textColor by remember(scene.id) { mutableStateOf(scene.textColor) }
     var transition by remember(scene.id) { mutableStateOf(scene.transition) }
+    var handwritingStyle by remember(scene.id) { mutableStateOf(scene.handwritingStyle) }
+    var penTool by remember(scene.id) { mutableStateOf(scene.penTool) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit scene") },
@@ -623,11 +643,62 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
                 OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(2) }, label = { Text("Scene duration (2–60 seconds)") }, singleLine = true)
                 OutlinedTextField(drawDuration, { drawDuration = it.filter(Char::isDigit).take(2) }, label = { Text("Handwriting time (seconds)") }, singleLine = true)
                 OutlinedTextField(textSize, { textSize = it.filter(Char::isDigit).take(2) }, label = { Text("Text size (18–64)") }, singleLine = true)
+                ChoiceRow(
+                    "Handwriting",
+                    handwritingStyle.name.replace('_', ' ').lowercase(),
+                    HandwritingStyle.entries.map { it.name.replace('_', ' ').lowercase() },
+                ) { choice ->
+                    handwritingStyle = HandwritingStyle.entries.first {
+                        it.name.replace('_', ' ').lowercase() == choice
+                    }
+                }
+                ChoiceRow("Pen tool", penTool.name.replace('_', ' ').lowercase(), PenTool.entries.map { it.name.lowercase() }) {
+                    penTool = PenTool.valueOf(it.uppercase())
+                }
+                OutlinedTextField(
+                    handwritingSlant,
+                    { handwritingSlant = it.filter { character -> character.isDigit() || character == '.' || character == '-' }.take(5) },
+                    label = { Text("Slant (-0.15 to 0.48)") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    handwritingThickness,
+                    { handwritingThickness = it.filter { character -> character.isDigit() || character == '.' }.take(5) },
+                    label = { Text("Stroke thickness (1–12)") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    letterSpacing,
+                    { letterSpacing = it.filter { character -> character.isDigit() || character == '.' || character == '-' }.take(5) },
+                    label = { Text("Letter spacing (-0.2 to 0.8)") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    wordSpacing,
+                    { wordSpacing = it.filter { character -> character.isDigit() || character == '.' }.take(5) },
+                    label = { Text("Word spacing (0.2–1.8)") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    smoothness,
+                    { smoothness = it.filter { character -> character.isDigit() || character == '.' }.take(5) },
+                    label = { Text("Movement smoothness (0–1)") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    variation,
+                    { variation = it.filter { character -> character.isDigit() || character == '.' }.take(5) },
+                    label = { Text("Natural variation (0–0.5)") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    pauseMillis,
+                    { pauseMillis = it.filter(Char::isDigit).take(4) },
+                    label = { Text("Pause between strokes (ms)") },
+                    singleLine = true,
+                )
                 ChoiceRow("Layout", layout.name.replace('_', ' '), SceneLayout.entries.map { it.name.replace('_', ' ') }) { choice ->
                     layout = SceneLayout.entries.first { it.name.replace('_', ' ') == choice }
-                }
-                ChoiceRow("Drawing", animation.name.lowercase(), DrawingStyle.entries.map { it.name.lowercase() }) {
-                    animation = DrawingStyle.valueOf(it.uppercase())
                 }
                 ChoiceRow("Background", colorLabel(backgroundColor), SCENE_COLORS.map { colorLabel(it) }) { selected ->
                     backgroundColor = SCENE_COLORS.first { colorLabel(it) == selected }
@@ -654,7 +725,7 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
                         narration = narration,
                         durationSeconds = sceneDuration,
                         layout = layout,
-                        animation = animation,
+                        animation = if (penTool == PenTool.MARKER) DrawingStyle.MARKER else DrawingStyle.PENCIL,
                         drawDurationSeconds = handwritingDuration,
                         backgroundColor = backgroundColor,
                         textColor = textColor,
@@ -662,6 +733,15 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
                         imageScale = imageScale.toFloatOrNull()?.coerceIn(.5f, 2f) ?: 1f,
                         imageRotationDegrees = imageRotation.toIntOrNull()?.coerceIn(-180, 180) ?: 0,
                         transition = transition,
+                        handwritingStyle = handwritingStyle,
+                        penTool = penTool,
+                        handwritingSlant = handwritingSlant.toFloatOrNull()?.coerceIn(-.15f, .48f) ?: .12f,
+                        handwritingThickness = handwritingThickness.toFloatOrNull()?.coerceIn(1f, 12f) ?: 3f,
+                        letterSpacing = letterSpacing.toFloatOrNull()?.coerceIn(-.2f, .8f) ?: .08f,
+                        wordSpacing = wordSpacing.toFloatOrNull()?.coerceIn(.2f, 1.8f) ?: .55f,
+                        movementSmoothness = smoothness.toFloatOrNull()?.coerceIn(0f, 1f) ?: .72f,
+                        naturalVariation = variation.toFloatOrNull()?.coerceIn(0f, .5f) ?: .12f,
+                        penPauseMillis = pauseMillis.toIntOrNull()?.coerceIn(0, 1_000) ?: 90,
                     ),
                 )
             }) { Text("Save") }

@@ -21,9 +21,15 @@ import com.boblixian.sketchvideo.domain.ExportProject
 import com.boblixian.sketchvideo.domain.SceneTransition
 import com.boblixian.sketchvideo.domain.SceneLayout
 import com.boblixian.sketchvideo.domain.StudioScene
-import com.boblixian.sketchvideo.animation.TypewriterProgress
+import com.boblixian.sketchvideo.animation.HandwritingLayoutOptions
+import com.boblixian.sketchvideo.animation.HandwritingRenderer
+import com.boblixian.sketchvideo.animation.PreparedHandwritingPlan
+import com.boblixian.sketchvideo.animation.StrokeSequencer
+import com.boblixian.sketchvideo.animation.TextLayoutEngine
 
 class WhiteboardRenderer(private val context: Context) {
+    private val handwritingPlans = mutableMapOf<String, PreparedHandwritingPlan>()
+
     suspend fun render(
         project: ExportProject,
         output: File,
@@ -88,6 +94,11 @@ class WhiteboardRenderer(private val context: Context) {
                         } else {
                             val scene = project.scenes[sceneIndex]
                             if (frameInScene == 0) {
+                                val plansToKeep = mutableSetOf(scene.id)
+                                if (sceneIndex > 0 && scene.transition == SceneTransition.FADE) {
+                                    plansToKeep += project.scenes[sceneIndex - 1].id
+                                }
+                                handwritingPlans.keys.retainAll(plansToKeep)
                                 image?.recycle()
                                 image = loadImage(scene)
                                 previousImage?.recycle()
@@ -176,6 +187,7 @@ class WhiteboardRenderer(private val context: Context) {
             }
             onProgress(100)
         } finally {
+            handwritingPlans.clear()
             imageCleanup(bitmap, image)
             previousImage?.takeIf { !it.isRecycled }?.recycle()
             previousFrameBitmap.recycle()
@@ -221,7 +233,6 @@ class WhiteboardRenderer(private val context: Context) {
             color = scene.resolveColor(scene.textColor)
             textSize = scene.textSizeSp.coerceIn(18, 64).toFloat()
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-            strokeWidth = if (scene.animation == com.boblixian.sketchvideo.domain.DrawingStyle.MARKER) 5f else 3f
         }
         val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(63, 104, 255)
@@ -264,43 +275,45 @@ class WhiteboardRenderer(private val context: Context) {
 
         if (scene.layout != SceneLayout.IMAGE_ONLY) {
             val narration = scene.narration.ifBlank { "Add narration to this scene." }
-            val maximumLines = ((height - 300f) / (bodyPaint.textSize * 1.6f)).toInt().coerceAtLeast(1)
-            var lines = wrap(narration, bodyPaint, textRight - textLeft)
-            while (lines.size > maximumLines && bodyPaint.textSize > 18f) {
-                bodyPaint.textSize = (bodyPaint.textSize - 2f).coerceAtLeast(18f)
-                lines = wrap(narration, bodyPaint, textRight - textLeft)
-            }
-            require(lines.size <= maximumLines) {
-                "Narration in scene $sceneNumber is too long for the frame. Split it into multiple scenes."
-            }
-            val totalCharacters = lines.sumOf { it.codePointCount(0, it.length) }
-            val visibleCharacters = (totalCharacters * drawProgress).toInt().coerceIn(0, totalCharacters)
-            var revealed = 0
-            var pencilX = textLeft
-            var pencilY = 220f
-            lines.forEachIndexed { index, line ->
-                val lineCharacters = line.codePointCount(0, line.length)
-                val shown = (visibleCharacters - revealed).coerceIn(0, lineCharacters)
-                if (shown > 0) {
-                    val y = 220f + index * (bodyPaint.textSize * 1.6f)
-                    val shownText = TypewriterProgress.prefix(line, shown)
-                    canvas.save()
-                    canvas.clipRect(textLeft, y - bodyPaint.textSize, textRight, y + bodyPaint.textSize * 0.35f)
-                    canvas.drawText(shownText, textLeft, y, bodyPaint)
-                    pencilX = textLeft + bodyPaint.measureText(shownText)
-                    pencilY = y
-                    canvas.restore()
+            val handwriting = handwritingPlans.getOrPut(scene.id) {
+                val layout = TextLayoutEngine.layout(
+                    HandwritingLayoutOptions(
+                        text = narration,
+                        width = textRight - textLeft,
+                        height = height - 350f,
+                        textSize = bodyPaint.textSize,
+                        style = scene.handwritingStyle,
+                        slant = scene.handwritingSlant,
+                        letterSpacing = scene.letterSpacing,
+                        wordSpacing = scene.wordSpacing,
+                        variation = scene.naturalVariation,
+                    ),
+                )
+                require(layout.unsupportedCharacters.isEmpty()) {
+                    "Scene $sceneNumber contains unsupported handwriting characters: " +
+                        layout.unsupportedCharacters.joinToString("")
                 }
-                revealed += lineCharacters
+                val timed = StrokeSequencer.sequence(
+                    layout,
+                    scene.drawDurationSeconds.coerceIn(1, 60) * 1_000L,
+                    scene.penPauseMillis,
+                    scene.handwritingStyle,
+                )
+                HandwritingRenderer.prepare(
+                    timed,
+                    scene.movementSmoothness,
+                    offsetX = textLeft,
+                    offsetY = 220f,
+                )
             }
-            if (drawProgress < 1f && visibleCharacters > 0) {
-                val pencil = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = scene.resolveColor(scene.textColor)
-                    strokeWidth = 5f
-                    strokeCap = Paint.Cap.ROUND
-                }
-                canvas.drawLine(pencilX - 4f, pencilY + 8f, pencilX + 8f, pencilY - 2f, pencil)
-            }
+            HandwritingRenderer.draw(
+                canvas = canvas,
+                plan = handwriting,
+                elapsedMillis = (drawProgress.coerceIn(0f, 1f) * handwriting.durationMillis).toLong(),
+                inkColor = scene.resolveColor(scene.textColor),
+                thickness = scene.handwritingThickness,
+                tool = scene.penTool,
+            )
         }
         val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(63, 104, 255)

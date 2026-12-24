@@ -18,6 +18,15 @@ data class StudioScene(
     val imageScale: Float = 1f,
     val imageRotationDegrees: Int = 0,
     val transition: SceneTransition = SceneTransition.CUT,
+    val handwritingStyle: HandwritingStyle = HandwritingStyle.NATURAL,
+    val penTool: PenTool = if (animation == DrawingStyle.MARKER) PenTool.MARKER else PenTool.BALLPOINT,
+    val handwritingSlant: Float = 0.12f,
+    val handwritingThickness: Float = 3f,
+    val letterSpacing: Float = 0.08f,
+    val wordSpacing: Float = 0.55f,
+    val movementSmoothness: Float = 0.72f,
+    val naturalVariation: Float = 0.12f,
+    val penPauseMillis: Int = 90,
 )
 
 @Serializable
@@ -25,6 +34,14 @@ enum class SceneLayout { TEXT_ONLY, IMAGE_ONLY, TEXT_AND_IMAGE }
 
 @Serializable
 enum class DrawingStyle { PENCIL, MARKER }
+
+@Serializable
+enum class HandwritingStyle {
+    SCHOOL, NATURAL, QUICK, SLANTED, PRINTED, CONNECTED_CURSIVE,
+}
+
+@Serializable
+enum class PenTool { BALLPOINT, GEL, PENCIL, MARKER }
 
 @Serializable
 enum class SceneTransition { CUT, FADE }
