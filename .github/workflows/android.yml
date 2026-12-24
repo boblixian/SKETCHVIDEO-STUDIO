@@ -44,7 +44,11 @@ jobs:
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
       - name: Start Android emulator
         run: |
-          echo "no" | avdmanager create avd --force --name handwriting-test --package "system-images;android-35;google_apis;x86_64" --device pixel_2
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | avdmanager create avd --force --name handwriting-test --package "system-images;android-35;google_apis;x86_64" --device pixel_2 --path "$ANDROID_AVD_HOME/handwriting-test.avd"
+          avdmanager list avd
+          test -f "$ANDROID_AVD_HOME/handwriting-test.ini"
           "$ANDROID_HOME/emulator/emulator" -avd handwriting-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/handwriting-emulator.log 2>&1 &
           if ! timeout 180 adb wait-for-device; then
             cat /tmp/handwriting-emulator.log
