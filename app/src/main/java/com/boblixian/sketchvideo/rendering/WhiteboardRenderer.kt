@@ -107,9 +107,14 @@ class WhiteboardRenderer(private val context: Context) {
                                 ) loadImage(project.scenes[sceneIndex - 1]) else null
                             }
                             val sceneFrames = scene.durationSeconds.coerceIn(2, 60) * project.fps
-                            val elapsedSeconds = frameInScene.toFloat() / project.fps
+                            val handwritingFrames = min(
+                                sceneFrames,
+                                scene.drawDurationSeconds.coerceIn(1, 60) * project.fps,
+                            )
                             val sceneProgress = frameInScene.toFloat() / sceneFrames
-                            val drawProgress = (elapsedSeconds / scene.drawDurationSeconds.coerceIn(1, 60)).coerceIn(0f, 1f)
+                            val drawProgress = (
+                                frameInScene.toFloat() / (handwritingFrames - 1).coerceAtLeast(1)
+                                ).coerceIn(0f, 1f)
                             val fadeFrames = if (scene.transition == SceneTransition.FADE && sceneIndex > 0) {
                                 (project.fps * 0.5f).toInt().coerceAtLeast(1)
                             } else {

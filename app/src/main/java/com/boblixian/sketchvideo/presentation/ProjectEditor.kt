@@ -52,9 +52,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -445,7 +447,7 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
 private fun PreviewCard(scene: StudioScene?, playing: Boolean) {
     val context = LocalContext.current
     val handwritingProgress = remember(scene?.id) { Animatable(0f) }
-    val handwritingPlanCache = remember { linkedMapOf<PreviewPlanKey, PreparedHandwritingPlan>() }
+    var previewSize by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(scene?.id, playing, scene?.drawDurationSeconds) {
         if (playing && scene != null) {
             if (handwritingProgress.value >= 1f) handwritingProgress.snapTo(0f)
@@ -473,6 +475,57 @@ private fun PreviewCard(scene: StudioScene?, playing: Boolean) {
     DisposableEffect(previewImage) {
         onDispose { previewImage?.takeIf { !it.isRecycled }?.recycle() }
     }
+    val handwritingResult by produceState<PreviewHandwriting?>(null, scene, previewSize) {
+        if (previewSize.width <= 0 || previewSize.height <= 0) {
+            value = null
+        } else {
+            value = withContext(Dispatchers.Default) {
+                try {
+                    val text = scene?.narration ?: "Add scenes to preview your animation."
+                    val textStart = if (scene?.layout == SceneLayout.TEXT_AND_IMAGE) previewSize.width * .52f else 8f
+                    val textWidth = previewSize.width - textStart - 8f
+                    val textSize = (scene?.textSizeSp ?: 34) * previewSize.width / 720f
+                    val durationSeconds = (scene?.drawDurationSeconds ?: 3).coerceIn(1, 60)
+                    val style = scene?.handwritingStyle ?: HandwritingStyle.NATURAL
+                    val layout = TextLayoutEngine.layout(
+                        HandwritingLayoutOptions(
+                            text = text,
+                            width = textWidth,
+                            height = previewSize.height * .49f,
+                            textSize = textSize,
+                            style = style,
+                            slant = scene?.handwritingSlant ?: .12f,
+                            letterSpacing = scene?.letterSpacing ?: .08f,
+                            wordSpacing = scene?.wordSpacing ?: .55f,
+                            variation = scene?.naturalVariation ?: .12f,
+                        ),
+                    )
+                    if (layout.unsupportedCharacters.isNotEmpty()) {
+                        PreviewHandwriting(
+                            error = "Unsupported characters: ${layout.unsupportedCharacters.joinToString("")}",
+                        )
+                    } else {
+                        val timed = StrokeSequencer.sequence(
+                            layout,
+                            durationSeconds * 1_000L,
+                            scene?.penPauseMillis ?: 90,
+                            style,
+                        )
+                        PreviewHandwriting(
+                            plan = HandwritingRenderer.prepare(
+                                timed,
+                                scene?.movementSmoothness ?: .72f,
+                                offsetX = textStart,
+                                offsetY = previewSize.height * .46f,
+                            ),
+                        )
+                    }
+                } catch (exception: IllegalArgumentException) {
+                    PreviewHandwriting(error = exception.message ?: "Text does not fit in this preview.")
+                }
+            }
+        }
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -480,7 +533,7 @@ private fun PreviewCard(scene: StudioScene?, playing: Boolean) {
             Color(android.graphics.Color.parseColor(scene?.backgroundColor ?: "#FFFFFF"))
         }.getOrDefault(Color.White)),
     ) {
-        Canvas(Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(16.dp)) {
+        Canvas(Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(16.dp).onSizeChanged { previewSize = it }) {
             val native = drawContext.canvas.nativeCanvas
             native.drawColor(runCatching {
                 android.graphics.Color.parseColor(scene?.backgroundColor ?: "#FFFFFF")
@@ -519,49 +572,32 @@ private fun PreviewCard(scene: StudioScene?, playing: Boolean) {
             if (scene?.layout != SceneLayout.IMAGE_ONLY) {
                 val textStart = if (scene?.layout == SceneLayout.TEXT_AND_IMAGE) size.width * .52f else 8f
                 val textWidth = size.width - textStart - 8f
-                val planKey = PreviewPlanKey(scene, size.width.toInt(), size.height.toInt())
-                if (planKey !in handwritingPlanCache) handwritingPlanCache.clear()
-                val preparedPlan = handwritingPlanCache.getOrPut(planKey) {
-                    val textSize = (scene?.textSizeSp ?: 34) * size.width / 720f
-                    val durationSeconds = (scene?.drawDurationSeconds ?: 3).coerceIn(1, 60)
-                    val layout = TextLayoutEngine.layout(
-                        HandwritingLayoutOptions(
-                            text = text,
-                            width = textWidth,
-                            height = size.height * .49f,
-                            textSize = textSize,
-                            style = scene?.handwritingStyle ?: HandwritingStyle.NATURAL,
-                            slant = scene?.handwritingSlant ?: .12f,
-                            letterSpacing = scene?.letterSpacing ?: .08f,
-                            wordSpacing = scene?.wordSpacing ?: .55f,
-                            variation = scene?.naturalVariation ?: .12f,
-                        ),
-                    )
-                    val timedPlan = StrokeSequencer.sequence(
-                        layout,
-                        durationSeconds * 1_000L,
-                        scene?.penPauseMillis ?: 90,
-                        scene?.handwritingStyle ?: HandwritingStyle.NATURAL,
-                    )
-                    HandwritingRenderer.prepare(
-                        timedPlan,
-                        scene?.movementSmoothness ?: .72f,
-                        offsetX = textStart,
-                        offsetY = size.height * .46f,
-                    )
-                }
                 native.save()
                 native.clipRect(textStart, size.height * .42f, textStart + textWidth, size.height * .94f)
-                HandwritingRenderer.draw(
-                    canvas = native,
-                    plan = preparedPlan,
-                    elapsedMillis = (handwritingProgress.value * preparedPlan.durationMillis).toLong(),
-                    inkColor = runCatching {
-                        android.graphics.Color.parseColor(scene?.textColor ?: "#32363F")
-                    }.getOrDefault(android.graphics.Color.DKGRAY),
-                    thickness = (scene?.handwritingThickness ?: 3f) * size.width / 1280f,
-                    tool = scene?.penTool ?: PenTool.BALLPOINT,
-                )
+                val preparedPlan = handwritingResult?.plan
+                if (preparedPlan != null) {
+                    HandwritingRenderer.draw(
+                        canvas = native,
+                        plan = preparedPlan,
+                        elapsedMillis = (handwritingProgress.value * preparedPlan.durationMillis).toLong(),
+                        inkColor = runCatching {
+                            android.graphics.Color.parseColor(scene?.textColor ?: "#32363F")
+                        }.getOrDefault(android.graphics.Color.DKGRAY),
+                        thickness = (scene?.handwritingThickness ?: 3f) * size.width / 1280f,
+                        tool = scene?.penTool ?: PenTool.BALLPOINT,
+                    )
+                } else {
+                    val warning = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = android.graphics.Color.DKGRAY
+                        textSize = 12f
+                    }
+                    native.drawText(
+                        handwritingResult?.error ?: "Preparing handwriting…",
+                        textStart,
+                        size.height * .54f,
+                        warning,
+                    )
+                }
                 native.restore()
             }
         }
@@ -569,7 +605,10 @@ private fun PreviewCard(scene: StudioScene?, playing: Boolean) {
 
 }
 
-private data class PreviewPlanKey(val scene: StudioScene?, val width: Int, val height: Int)
+private data class PreviewHandwriting(
+    val plan: PreparedHandwritingPlan? = null,
+    val error: String? = null,
+)
 
 @Composable
 private fun SceneCard(
