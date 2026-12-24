@@ -44,7 +44,11 @@ class HandwritingEngineTest {
         val upper = layout("А")
 
         assertTrue(lower.strokes.single().points.size > 4)
-        assertNotEquals(lower.strokes.single().points, upper.strokes.single().points)
+        assertEquals(2, upper.strokes.size)
+        assertNotEquals(
+            lower.strokes.flatMap { it.points },
+            upper.strokes.flatMap { it.points },
+        )
         assertTrue(StrokeDatabase.supports('ё'))
         assertTrue(StrokeDatabase.supports('Ё'))
     }

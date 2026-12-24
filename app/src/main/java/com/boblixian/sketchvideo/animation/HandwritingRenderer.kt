@@ -8,12 +8,12 @@ import android.graphics.RectF
 import com.boblixian.sketchvideo.domain.PenTool
 import kotlin.math.max
 
-data class PreparedHandwritingPlan internal constructor(
+class PreparedHandwritingPlan internal constructor(
     internal val strokes: List<PreparedStroke>,
     val durationMillis: Long,
 )
 
-data class PreparedStroke internal constructor(
+class PreparedStroke internal constructor(
     internal val path: Path,
     internal val measure: PathMeasure,
     internal val startsAtMillis: Long,
