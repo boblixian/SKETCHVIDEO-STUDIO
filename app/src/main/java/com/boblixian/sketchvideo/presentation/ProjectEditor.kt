@@ -74,6 +74,7 @@ import com.boblixian.sketchvideo.data.ProjectEntity
 import com.boblixian.sketchvideo.data.ProjectRepository
 import com.boblixian.sketchvideo.domain.DrawingStyle
 import com.boblixian.sketchvideo.domain.SceneLayout
+import com.boblixian.sketchvideo.domain.SceneTransition
 import com.boblixian.sketchvideo.domain.ScriptImporter
 import com.boblixian.sketchvideo.domain.ScriptRequest
 import com.boblixian.sketchvideo.domain.StudioScene
