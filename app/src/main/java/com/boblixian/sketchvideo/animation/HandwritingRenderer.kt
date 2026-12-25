@@ -61,20 +61,37 @@ object HandwritingRenderer {
         var penStroke: PreparedStroke? = null
         var penProgress = 0f
 
-        plan.strokes.forEach { stroke ->
-            if (elapsed < stroke.startsAtMillis) return@forEach
+        plan.strokes.forEachIndexed { strokeIndex, stroke ->
+            if (elapsed < stroke.startsAtMillis) return@forEachIndexed
             val length = stroke.measure.length
-            if (length <= 0f) return@forEach
+            if (length <= 0f) return@forEachIndexed
             when {
-                elapsed >= stroke.endsAtMillis -> canvas.drawPath(stroke.path, basePaint)
+                elapsed >= stroke.endsAtMillis -> {
+                    canvas.drawPath(stroke.path, basePaint)
+                    if (strokeIndex == plan.strokes.lastIndex) {
+                        penStroke = stroke
+                        penProgress = 1f
+                    }
+                }
                 else -> {
                     val progress = ((elapsed - stroke.startsAtMillis).toFloat() /
                         (stroke.endsAtMillis - stroke.startsAtMillis).coerceAtLeast(1L)).coerceIn(0f, 1f)
-                    val partial = Path()
-                    stroke.measure.getSegment(0f, length * progress, partial, true)
-                    canvas.drawPath(partial, basePaint)
+                    val easedProgress = StrokeMotionProfile.progress(
+                        progress,
+                        strokeIndex / 7,
+                        strokeIndex,
+                        0.12f,
+                    )
+                    drawPressureAwareSegment(
+                        canvas,
+                        stroke.measure,
+                        length * easedProgress,
+                        basePaint,
+                        tool,
+                        strokeIndex,
+                    )
                     penStroke = stroke
-                    penProgress = progress
+                    penProgress = easedProgress
                 }
             }
         }
@@ -108,6 +125,39 @@ object HandwritingRenderer {
                     }
                 }
             }
+        }
+    }
+
+    private fun drawPressureAwareSegment(
+        canvas: Canvas,
+        measure: PathMeasure,
+        visibleLength: Float,
+        basePaint: Paint,
+        tool: PenTool,
+        strokeIndex: Int,
+    ) {
+        if (visibleLength <= 0f) return
+        val segmentCount = kotlin.math.ceil(visibleLength / 10f).toInt().coerceIn(1, 48)
+        val seed = (strokeIndex * 0.618f) % 1f
+
+        for (segment in 0 until segmentCount) {
+            val from = visibleLength * segment / segmentCount
+            val to = visibleLength * (segment + 1) / segmentCount
+            val center = (segment + .5f) / segmentCount
+            val pressure = .72f +
+                .28f * kotlin.math.sin(center * Math.PI).toFloat() +
+                .06f * kotlin.math.sin((center + seed) * 18f).toFloat()
+            val segmentPaint = Paint(basePaint)
+            val toolFactor = when (tool) {
+                PenTool.BALLPOINT -> .94f
+                PenTool.GEL -> 1.02f
+                PenTool.PENCIL -> .82f
+                PenTool.MARKER -> 1.18f
+            }
+            segmentPaint.strokeWidth = basePaint.strokeWidth * pressure.coerceIn(.58f, 1.12f) * toolFactor
+            val segmentPath = Path()
+            measure.getSegment(from, to, segmentPath, true)
+            canvas.drawPath(segmentPath, segmentPaint)
         }
     }
 

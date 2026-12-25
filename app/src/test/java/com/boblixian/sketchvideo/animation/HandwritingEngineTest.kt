@@ -98,6 +98,17 @@ class HandwritingEngineTest {
     }
 
     @Test
+    fun penMotionSlowsNaturallyAtStrokeEnds() {
+        val start = StrokeMotionProfile.progress(0f, 0, 0, .12f)
+        val middle = StrokeMotionProfile.progress(.5f, 0, 0, .12f)
+        val finish = StrokeMotionProfile.progress(1f, 0, 0, .12f)
+
+        assertEquals(0f, start, .001f)
+        assertTrue(middle in .35f.. .65f)
+        assertEquals(1f, finish, .001f)
+    }
+
+    @Test
     fun unsupportedCharactersAreReportedInsteadOfSilentlyDropped() {
         val plan = layout("Привет ☃")
 

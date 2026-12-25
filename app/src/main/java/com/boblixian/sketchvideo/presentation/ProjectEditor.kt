@@ -305,7 +305,7 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Live preview · stroke-by-stroke", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     TextButton(onClick = { previewPlaying = !previewPlaying }) {
-                        Text(if (previewPlaying) "Pause" else "Write")
+                        Text(if (previewPlaying) "Pause" else "Replay writing")
                     }
                 }
                 PreviewCard(
@@ -448,7 +448,21 @@ private fun PreviewCard(scene: StudioScene?, playing: Boolean) {
     val context = LocalContext.current
     val handwritingProgress = remember(scene?.id) { Animatable(0f) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
-    LaunchedEffect(scene?.id, playing, scene?.drawDurationSeconds) {
+    LaunchedEffect(
+        scene?.id,
+        scene?.narration,
+        scene?.drawDurationSeconds,
+        scene?.handwritingStyle,
+        scene?.handwritingSlant,
+        scene?.handwritingThickness,
+        scene?.letterSpacing,
+        scene?.wordSpacing,
+        scene?.movementSmoothness,
+        scene?.naturalVariation,
+        scene?.penPauseMillis,
+        scene?.penTool,
+        playing,
+    ) {
         if (playing && scene != null) {
             if (handwritingProgress.value >= 1f) handwritingProgress.snapTo(0f)
             handwritingProgress.animateTo(
