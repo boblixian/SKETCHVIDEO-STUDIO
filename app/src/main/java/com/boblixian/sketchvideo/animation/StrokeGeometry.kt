@@ -49,13 +49,13 @@ object StrokeMotionProfile {
         val amount = variation.coerceIn(0f, .5f)
 
         val easeIn = fraction * fraction * (3f - 2f * fraction)
-        val startPause = kotlin.math.pow(
+        val startPause = java.lang.Math.pow(
             fraction.coerceIn(0f, 1f).toDouble(),
             1.08 + seed.toDouble() * .12,
         ).toFloat()
         val handPulse = kotlin.math.sin(fraction * Math.PI).toFloat() *
             kotlin.math.sin((seed + strokeIndex * .37f) * 12f).toFloat() * amount * .025f
-        val endSlowdown = 1f - kotlin.math.pow(
+        val endSlowdown = 1f - java.lang.Math.pow(
             (1f - fraction).coerceIn(0f, 1f).toDouble(),
             1.14 + amount.toDouble() * .35,
         ).toFloat()
