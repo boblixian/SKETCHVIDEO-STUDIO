@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -74,6 +75,33 @@ fun AiSettingsScreen(aiManager: AiManager, modifier: Modifier = Modifier, onErro
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Язык интерфейса", fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = AppLanguageStore.get(context) == AppLanguage.RU,
+                                onClick = {
+                                    AppLanguageStore.set(context, AppLanguage.RU)
+                                    (context as? ComponentActivity)?.recreate()
+                                },
+                            )
+                            Text("Русский")
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = AppLanguageStore.get(context) == AppLanguage.EN,
+                                onClick = {
+                                    AppLanguageStore.set(context, AppLanguage.EN)
+                                    (context as? ComponentActivity)?.recreate()
+                                },
+                            )
+                            Text("English")
+                        }
+                    }
+                }
+            }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -1,6 +1,6 @@
 # SketchVideo Studio
 
-SketchVideo Studio is a native Android application for creating hand-written whiteboard animation videos.
+SketchVideo Studio — нативное Android-приложение для создания рукописных whiteboard-анимаций и монтажа видео.
 
 ## Platform
 
@@ -12,6 +12,13 @@ SketchVideo Studio is a native Android application for creating hand-written whi
 - MediaCodec H.264 export
 
 ## Features
+
+- Русский интерфейс с переключением на английский
+- Перетаскиваемые текстовые и изображения-слои
+- Цветной и градиентный фон, изображение и зелёный хромакей для прозрачного фона
+- Простое удаление одноцветного фона с сохранением альфа-канала PNG
+- Монтажная линейка сцен, копирование, перемещение, дублирование и экспорт
+- Каталог реальных GGUF-моделей Hugging Face с загрузкой с возможностью паузы
 
 - Manual scene creation and editing
 - Russian and English narration

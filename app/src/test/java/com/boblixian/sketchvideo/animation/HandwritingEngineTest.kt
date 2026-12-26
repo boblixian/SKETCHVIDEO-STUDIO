@@ -7,6 +7,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.boblixian.sketchvideo.domain.BackgroundMode
+import com.boblixian.sketchvideo.domain.ImageOverlay
+import com.boblixian.sketchvideo.domain.TextOverlay
 
 class HandwritingEngineTest {
     private val examples = listOf(
@@ -114,6 +117,34 @@ class HandwritingEngineTest {
 
         assertFalse(plan.unsupportedCharacters.isEmpty())
         assertTrue(plan.strokes.isNotEmpty())
+    }
+
+    @Test
+    fun textAndImageOverlaysKeepEditableSceneProperties() {
+        val text = TextOverlay(
+            id = "text-1",
+            text = "Привет",
+            x = .25f,
+            y = .60f,
+            scale = 1.25f,
+            rotationDegrees = 12f,
+            durationMillis = 3_200,
+        )
+        val image = ImageOverlay(
+            id = "image-1",
+            uri = "content://test/image",
+            x = .75f,
+            y = .40f,
+            durationMillis = 4_000,
+        )
+
+        assertEquals(.25f, text.x, .001f)
+        assertEquals(.60f, text.y, .001f)
+        assertEquals(12f, text.rotationDegrees, .001f)
+        assertEquals(3_200, text.durationMillis)
+        assertEquals(.75f, image.x, .001f)
+        assertEquals(.40f, image.y, .001f)
+        assertTrue(BackgroundMode.entries.contains(BackgroundMode.TRANSPARENT))
     }
 
     private fun layout(

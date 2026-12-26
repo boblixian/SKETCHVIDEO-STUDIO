@@ -21,6 +21,8 @@ import com.boblixian.sketchvideo.domain.ExportProject
 import com.boblixian.sketchvideo.domain.SceneTransition
 import com.boblixian.sketchvideo.domain.SceneLayout
 import com.boblixian.sketchvideo.domain.StudioScene
+import com.boblixian.sketchvideo.domain.BackgroundMode
+import com.boblixian.sketchvideo.domain.TextOverlay
 import com.boblixian.sketchvideo.animation.HandwritingLayoutOptions
 import com.boblixian.sketchvideo.animation.HandwritingRenderer
 import com.boblixian.sketchvideo.animation.PreparedHandwritingPlan
@@ -29,6 +31,7 @@ import com.boblixian.sketchvideo.animation.TextLayoutEngine
 
 class WhiteboardRenderer(private val context: Context) {
     private val handwritingPlans = mutableMapOf<String, PreparedHandwritingPlan>()
+    private val overlayImageCache = mutableMapOf<String, Bitmap>()
 
     suspend fun render(
         project: ExportProject,
@@ -193,6 +196,8 @@ class WhiteboardRenderer(private val context: Context) {
             onProgress(100)
         } finally {
             handwritingPlans.clear()
+            overlayImageCache.values.forEach { if (!it.isRecycled) it.recycle() }
+            overlayImageCache.clear()
             imageCleanup(bitmap, image)
             previousImage?.takeIf { !it.isRecycled }?.recycle()
             previousFrameBitmap.recycle()
@@ -228,7 +233,31 @@ class WhiteboardRenderer(private val context: Context) {
     ) {
         val width = canvas.width.toFloat()
         val height = canvas.height.toFloat()
-        canvas.drawColor(scene.resolveColor(scene.backgroundColor))
+        when (scene.backgroundMode) {
+            BackgroundMode.TRANSPARENT -> canvas.drawColor(Color.rgb(0, 255, 0))
+            BackgroundMode.GRADIENT -> {
+                val shader = android.graphics.LinearGradient(
+                    0f,
+                    0f,
+                    width,
+                    height,
+                    scene.resolveColor(scene.gradientStart),
+                    scene.resolveColor(scene.gradientEnd),
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+                canvas.drawRect(0f, 0f, width, height, Paint().apply { this.shader = shader })
+            }
+            BackgroundMode.IMAGE -> {
+                val background = scene.backgroundUri?.let(::loadOverlayBitmap)
+                if (background != null) {
+                    canvas.drawBitmap(background, null, RectF(0f, 0f, width, height), Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true })
+                } else {
+                    canvas.drawColor(scene.resolveColor(scene.backgroundColor))
+                }
+            }
+            BackgroundMode.COLOR -> canvas.drawColor(scene.resolveColor(scene.backgroundColor))
+            BackgroundMode.VIDEO -> canvas.drawColor(scene.resolveColor(scene.backgroundColor))
+        }
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = scene.resolveColor(scene.textColor)
             textSize = 52f
@@ -276,6 +305,64 @@ class WhiteboardRenderer(private val context: Context) {
             canvas.drawBitmap(image, null, scaled, Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true })
             canvas.restore()
             canvas.drawRoundRect(target, 14f, 14f, accent)
+        }
+        val elapsedMillis = (progress * scene.durationSeconds.coerceIn(2, 60) * 1_000f).toLong()
+        scene.imageObjects.forEach { overlay ->
+            if (elapsedMillis !in overlay.startMillis until overlay.startMillis + overlay.durationMillis) return@forEach
+            val bitmap = loadOverlayBitmap(overlay.uri) ?: return@forEach
+            val cx = overlay.x * width
+            val cy = overlay.y * height
+            val targetWidth = width * .24f * overlay.scale
+            val targetHeight = targetWidth * bitmap.height / bitmap.width
+            val target = RectF(
+                cx - targetWidth / 2f,
+                cy - targetHeight / 2f,
+                cx + targetWidth / 2f,
+                cy + targetHeight / 2f,
+            )
+            canvas.save()
+            canvas.rotate(overlay.rotationDegrees, cx, cy)
+            canvas.drawBitmap(
+                bitmap,
+                null,
+                target,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    isFilterBitmap = true
+                    alpha = (overlay.alpha * 255).toInt().coerceIn(0, 255)
+                },
+            )
+            canvas.restore()
+        }
+        scene.textObjects.forEach { overlay ->
+            if (elapsedMillis !in overlay.startMillis until overlay.startMillis + overlay.durationMillis) return@forEach
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = scene.resolveColor(overlay.color)
+                alpha = (overlay.alpha * 255).toInt().coerceIn(0, 255)
+                textSize = overlay.textSizeSp.toFloat() * overlay.scale
+                textAlign = when (overlay.alignment) {
+                    "LEFT" -> Paint.Align.LEFT
+                    "RIGHT" -> Paint.Align.RIGHT
+                    else -> Paint.Align.CENTER
+                }
+                isFakeBoldText = overlay.bold
+                typeface = when (overlay.fontFamily) {
+                    "serif" -> android.graphics.Typeface.SERIF
+                    "monospace" -> android.graphics.Typeface.MONOSPACE
+                    else -> android.graphics.Typeface.DEFAULT
+                }
+                strokeWidth = overlay.strokeWidth
+            }
+            val cx = overlay.x * width
+            val cy = overlay.y * height
+            canvas.save()
+            canvas.rotate(overlay.rotationDegrees, cx, cy)
+            val lines = overlay.text.split('\n')
+            val lineHeight = paint.textSize * overlay.lineSpacing
+            lines.forEachIndexed { lineIndex, line ->
+                val baseline = cy - (lines.size - 1) * lineHeight / 2f + lineIndex * lineHeight
+                canvas.drawText(line, cx, baseline, paint)
+            }
+            canvas.restore()
         }
 
         if (scene.layout != SceneLayout.IMAGE_ONLY) {
@@ -329,6 +416,15 @@ class WhiteboardRenderer(private val context: Context) {
         canvas.drawCircle(x, height - 68f, 8f, progressPaint)
         bodyPaint.textSize = 20f
         canvas.drawText("SCENE ${sceneNumber.toString().padStart(2, '0')}", 76f, height - 48f, bodyPaint)
+    }
+
+    private fun loadOverlayBitmap(uriString: String): Bitmap? {
+        overlayImageCache[uriString]?.let { if (!it.isRecycled) return it }
+        return runCatching {
+            context.contentResolver.openInputStream(Uri.parse(uriString))?.use { input ->
+                BitmapFactory.decodeStream(input)?.also { overlayImageCache[uriString] = it }
+            }
+        }.getOrNull()
     }
 
     private fun wrap(text: String, paint: Paint, maxWidth: Float): List<String> {

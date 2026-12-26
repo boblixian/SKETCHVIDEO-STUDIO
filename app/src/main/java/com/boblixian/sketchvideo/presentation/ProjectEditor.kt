@@ -9,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,6 +59,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -83,7 +87,12 @@ import com.boblixian.sketchvideo.domain.SceneTransition
 import com.boblixian.sketchvideo.domain.ScriptImporter
 import com.boblixian.sketchvideo.domain.ScriptRequest
 import com.boblixian.sketchvideo.domain.StudioScene
+import com.boblixian.sketchvideo.domain.TextOverlay
+import com.boblixian.sketchvideo.domain.ImageOverlay
+import com.boblixian.sketchvideo.domain.TextAnimation
+import com.boblixian.sketchvideo.domain.BackgroundMode
 import com.boblixian.sketchvideo.rendering.VideoExportWorker
+import com.boblixian.sketchvideo.rendering.ImageProcessor
 
 @Composable
 fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -> Unit) {
@@ -311,6 +320,7 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
                 PreviewCard(
                     scenes.firstOrNull { it.id == previewSceneId } ?: scenes.firstOrNull(),
                     previewPlaying,
+                    onSceneChange = { changed -> saveScenes(scenes.map { if (it.id == changed.id) changed else it }) },
                 )
             }
             item {
@@ -444,8 +454,13 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
 }
 
 @Composable
-private fun PreviewCard(scene: StudioScene?, playing: Boolean) {
+private fun PreviewCard(
+    scene: StudioScene?,
+    playing: Boolean,
+    onSceneChange: (StudioScene) -> Unit = {},
+) {
     val context = LocalContext.current
+    var selectedTextId by remember(scene?.id) { mutableStateOf<String?>(null) }
     val handwritingProgress = remember(scene?.id) { Animatable(0f) }
     var previewSize by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(
@@ -547,11 +562,75 @@ private fun PreviewCard(scene: StudioScene?, playing: Boolean) {
             Color(android.graphics.Color.parseColor(scene?.backgroundColor ?: "#FFFFFF"))
         }.getOrDefault(Color.White)),
     ) {
-        Canvas(Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(16.dp).onSizeChanged { previewSize = it }) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .padding(16.dp)
+                .onSizeChanged { previewSize = it }
+                .pointerInput(scene?.id, scene?.textObjects) {
+                    detectTapGestures { offset ->
+                        val hit = scene?.textObjects?.lastOrNull { overlay ->
+                            val cx = overlay.x * size.width
+                            val cy = overlay.y * size.height
+                            val radiusX = 90f * overlay.scale
+                            val radiusY = 34f * overlay.scale
+                            offset.x in cx - radiusX..cx + radiusX &&
+                                offset.y in cy - radiusY..cy + radiusY
+                        }
+                        selectedTextId = hit?.id
+                    }
+                }
+                .pointerInput(scene?.id, selectedTextId) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        val selected = scene?.textObjects?.firstOrNull { it.id == selectedTextId } ?: return@detectDragGestures
+                        val changed = selected.copy(
+                            x = ((selected.x * size.width + drag.x) / size.width).coerceIn(0f, 1f),
+                            y = ((selected.y * size.height + drag.y) / size.height).coerceIn(0f, 1f),
+                        )
+                        onSceneChange(scene.copy(
+                            textObjects = scene.textObjects.map {
+                                if (it.id == changed.id) changed else it
+                            },
+                        ))
+                    }
+                }
+        ) {
             val native = drawContext.canvas.nativeCanvas
-            native.drawColor(runCatching {
-                android.graphics.Color.parseColor(scene?.backgroundColor ?: "#FFFFFF")
-            }.getOrDefault(android.graphics.Color.WHITE))
+            val sceneBackground = scene?.backgroundMode
+            when (sceneBackground?.name) {
+                "TRANSPARENT" -> native.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+                "GRADIENT" -> {
+                    val shader = android.graphics.LinearGradient(
+                        0f,
+                        0f,
+                        size.width,
+                        size.height,
+                        runCatching { android.graphics.Color.parseColor(scene.gradientStart) }.getOrDefault(android.graphics.Color.WHITE),
+                        runCatching { android.graphics.Color.parseColor(scene.gradientEnd) }.getOrDefault(android.graphics.Color.rgb(220, 230, 255)),
+                        android.graphics.Shader.TileMode.CLAMP,
+                    )
+                    native.drawRect(0f, 0f, size.width, size.height, android.graphics.Paint().apply { this.shader = shader })
+                }
+                "IMAGE" -> scene.backgroundUri?.let { uri ->
+                    runCatching {
+                        context.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { input ->
+                            val bitmap = BitmapFactory.decodeStream(input)
+                            native.drawBitmap(
+                                bitmap,
+                                null,
+                                RectF(0f, 0f, size.width, size.height),
+                                android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG),
+                            )
+                            bitmap.recycle()
+                        }
+                    }
+                }
+                else -> native.drawColor(runCatching {
+                    android.graphics.Color.parseColor(scene?.backgroundColor ?: "#FFFFFF")
+                }.getOrDefault(android.graphics.Color.WHITE))
+            }
             val titlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 color = runCatching { android.graphics.Color.parseColor(scene?.textColor ?: "#32363F") }
                     .getOrDefault(android.graphics.Color.DKGRAY)
@@ -580,6 +659,77 @@ private fun PreviewCard(scene: StudioScene?, playing: Boolean) {
                     target.centerY() + target.height() * scale / 2f,
                 )
                 native.drawBitmap(image, null, scaled, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG))
+                native.restore()
+            }
+            scene?.imageObjects?.forEach { overlay ->
+                runCatching {
+                    context.contentResolver.openInputStream(android.net.Uri.parse(overlay.uri))?.use { input ->
+                        val bitmap = BitmapFactory.decodeStream(input)
+                        val targetSize = size.width * .28f * overlay.scale
+                        val cx = overlay.x * size.width
+                        val cy = overlay.y * size.height
+                        val target = RectF(
+                            cx - targetSize / 2f,
+                            cy - targetSize * bitmap.height / bitmap.width / 2f,
+                            cx + targetSize / 2f,
+                            cy + targetSize * bitmap.height / bitmap.width / 2f,
+                        )
+                        native.save()
+                        native.rotate(overlay.rotationDegrees, cx, cy)
+                        native.drawBitmap(
+                            bitmap,
+                            null,
+                            target,
+                            android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                alpha = (overlay.alpha * 255).toInt().coerceIn(0, 255)
+                            },
+                        )
+                        native.restore()
+                        bitmap.recycle()
+                    }
+                }
+            }
+            scene?.textObjects?.forEach { overlay ->
+                val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = runCatching { android.graphics.Color.parseColor(overlay.color) }.getOrDefault(android.graphics.Color.DKGRAY)
+                    alpha = (overlay.alpha * 255).toInt().coerceIn(0, 255)
+                    textSize = overlay.textSizeSp * size.width / 720f * overlay.scale
+                    textAlign = when (overlay.alignment) {
+                        "LEFT" -> android.graphics.Paint.Align.LEFT
+                        "RIGHT" -> android.graphics.Paint.Align.RIGHT
+                        else -> android.graphics.Paint.Align.CENTER
+                    }
+                    strokeWidth = overlay.strokeWidth * size.width / 720f
+                    isFakeBoldText = overlay.bold
+                    typeface = when (overlay.fontFamily) {
+                        "serif" -> android.graphics.Typeface.SERIF
+                        "monospace" -> android.graphics.Typeface.MONOSPACE
+                        else -> android.graphics.Typeface.DEFAULT
+                    }
+                }
+                val cx = overlay.x * size.width
+                val cy = overlay.y * size.height
+                native.save()
+                native.rotate(overlay.rotationDegrees, cx, cy)
+                val lines = overlay.text.split('\n')
+                val lineHeight = textPaint.textSize * overlay.lineSpacing
+                lines.forEachIndexed { lineIndex, line ->
+                    val baseline = cy - (lines.size - 1) * lineHeight / 2f + lineIndex * lineHeight
+                    native.drawText(line, cx, baseline, textPaint)
+                }
+                if (overlay.id == selectedTextId) {
+                    val selection = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeWidth = 2f
+                        color = android.graphics.Color.rgb(63, 104, 255)
+                    }
+                    native.drawRoundRect(
+                        android.graphics.RectF(cx - 100f * overlay.scale, cy - 50f * overlay.scale, cx + 100f * overlay.scale, cy + 50f * overlay.scale),
+                        10f,
+                        10f,
+                        selection,
+                    )
+                }
                 native.restore()
             }
             val text = scene?.narration ?: "Add scenes to preview your animation."
@@ -663,6 +813,8 @@ private fun SceneCard(
 
 @Composable
 private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (StudioScene) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var title by remember(scene.id) { mutableStateOf(scene.title) }
     var narration by remember(scene.id) { mutableStateOf(scene.narration) }
     var duration by remember(scene.id) { mutableStateOf(scene.durationSeconds.toString()) }
@@ -683,6 +835,23 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
     var transition by remember(scene.id) { mutableStateOf(scene.transition) }
     var handwritingStyle by remember(scene.id) { mutableStateOf(scene.handwritingStyle) }
     var penTool by remember(scene.id) { mutableStateOf(scene.penTool) }
+    var textObjects by remember(scene.id) { mutableStateOf(scene.textObjects) }
+    var imageObjects by remember(scene.id) { mutableStateOf(scene.imageObjects) }
+    var newOverlayText by remember(scene.id) { mutableStateOf("") }
+    var backgroundMode by remember(scene.id) { mutableStateOf(scene.backgroundMode) }
+    var gradientStart by remember(scene.id) { mutableStateOf(scene.gradientStart) }
+    var gradientEnd by remember(scene.id) { mutableStateOf(scene.gradientEnd) }
+    var backgroundUri by remember(scene.id) { mutableStateOf(scene.backgroundUri) }
+    var sceneImageUri by remember(scene.id) { mutableStateOf(scene.imageUri) }
+    val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            backgroundUri = uri.toString()
+            backgroundMode = BackgroundMode.IMAGE
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit scene") },
@@ -693,6 +862,99 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
             ) {
                 OutlinedTextField(title, { title = it.take(100) }, label = { Text("Title") }, singleLine = true)
                 OutlinedTextField(narration, { narration = it.take(5000) }, label = { Text("Narration") }, minLines = 3)
+                Text("Текстовые объекты", fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    newOverlayText,
+                    { newOverlayText = it.take(1000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Текст для нового объекта") },
+                    minLines = 2,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        if (newOverlayText.isNotBlank()) {
+                            textObjects = textObjects + TextOverlay(
+                                id = UUID.randomUUID().toString(),
+                                text = newOverlayText,
+                                x = .5f,
+                                y = .5f,
+                                textSizeSp = 34,
+                                durationMillis = scene.durationSeconds * 1_000L,
+                            )
+                            newOverlayText = ""
+                        }
+                    }, modifier = Modifier.weight(1f)) { Text("Добавить текст") }
+                    OutlinedButton(onClick = {
+                        textObjects = textObjects
+                            .lastOrNull()
+                            ?.let { it.copy(id = UUID.randomUUID().toString(), x = (it.x + .05f).coerceAtMost(.95f)) }
+                            ?.let { textObjects + it }
+                            ?: textObjects
+                    }) { Text("Копировать") }
+                    OutlinedButton(onClick = {
+                        textObjects = textObjects.dropLast(1)
+                    }) { Text("Удалить") }
+                }
+                textObjects.forEachIndexed { overlayIndex, overlay ->
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(
+                                overlay.text,
+                                { updated ->
+                                    textObjects = textObjects.toMutableList().apply {
+                                        this[overlayIndex] = overlay.copy(text = updated)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Текст") },
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    textObjects = textObjects.toMutableList().apply {
+                                        this[overlayIndex] = overlay.copy(scale = (overlay.scale - .1f).coerceAtLeast(.5f))
+                                    }
+                                }) { Text("A−") }
+                                OutlinedButton(onClick = {
+                                    textObjects = textObjects.toMutableList().apply {
+                                        this[overlayIndex] = overlay.copy(scale = (overlay.scale + .1f).coerceAtMost(3f))
+                                    }
+                                }) { Text("A+") }
+                                OutlinedButton(onClick = {
+                                    textObjects = textObjects.toMutableList().apply {
+                                        this[overlayIndex] = overlay.copy(rotationDegrees = overlay.rotationDegrees - 5f)
+                                    }
+                                }) { Text("↶") }
+                                OutlinedButton(onClick = {
+                                    textObjects = textObjects.toMutableList().apply {
+                                        this[overlayIndex] = overlay.copy(rotationDegrees = overlay.rotationDegrees + 5f)
+                                    }
+                                }) { Text("↷") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    textObjects = textObjects.toMutableList().apply {
+                                        this[overlayIndex] = overlay.copy(x = (overlay.x - .03f).coerceAtLeast(0f))
+                                    }
+                                }) { Text("←") }
+                                OutlinedButton(onClick = {
+                                    textObjects = textObjects.toMutableList().apply {
+                                        this[overlayIndex] = overlay.copy(x = (overlay.x + .03f).coerceAtMost(1f))
+                                    }
+                                }) { Text("→") }
+                                OutlinedButton(onClick = {
+                                    textObjects = textObjects.toMutableList().apply {
+                                        this[overlayIndex] = overlay.copy(y = (overlay.y - .03f).coerceAtLeast(0f))
+                                    }
+                                }) { Text("↑") }
+                                OutlinedButton(onClick = {
+                                    textObjects = textObjects.toMutableList().apply {
+                                        this[overlayIndex] = overlay.copy(y = (overlay.y + .03f).coerceAtMost(1f))
+                                    }
+                                }) { Text("↓") }
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(2) }, label = { Text("Scene duration (2–60 seconds)") }, singleLine = true)
                 OutlinedTextField(drawDuration, { drawDuration = it.filter(Char::isDigit).take(2) }, label = { Text("Handwriting time (seconds)") }, singleLine = true)
                 OutlinedTextField(textSize, { textSize = it.filter(Char::isDigit).take(2) }, label = { Text("Text size (18–64)") }, singleLine = true)
@@ -750,6 +1012,52 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
                     label = { Text("Pause between strokes (ms)") },
                     singleLine = true,
                 )
+                Text("Фон сцены", fontWeight = FontWeight.SemiBold)
+                ChoiceRow(
+                    "Фон",
+                    when (backgroundMode) {
+                        BackgroundMode.COLOR -> "Цвет"
+                        BackgroundMode.GRADIENT -> "Градиент"
+                        BackgroundMode.IMAGE -> "Изображение"
+                        BackgroundMode.VIDEO -> "Видео"
+                        BackgroundMode.TRANSPARENT -> "Прозрачный"
+                    },
+                    listOf("Цвет", "Градиент", "Изображение", "Прозрачный"),
+                ) { selected ->
+                    backgroundMode = when (selected) {
+                        "Градиент" -> BackgroundMode.GRADIENT
+                        "Изображение" -> BackgroundMode.IMAGE
+                        "Прозрачный" -> BackgroundMode.TRANSPARENT
+                        else -> BackgroundMode.COLOR
+                    }
+                    if (selected == "Изображение") backgroundPicker.launch(arrayOf("image/*"))
+                }
+                if (backgroundMode == BackgroundMode.GRADIENT) {
+                    OutlinedTextField(gradientStart, { gradientStart = it.take(7) }, label = { Text("Начальный цвет (#RRGGBB)") }, singleLine = true)
+                    OutlinedTextField(gradientEnd, { gradientEnd = it.take(7) }, label = { Text("Конечный цвет (#RRGGBB)") }, singleLine = true)
+                }
+                if (backgroundMode == BackgroundMode.IMAGE) {
+                    OutlinedButton(onClick = { backgroundPicker.launch(arrayOf("image/*")) }) {
+                        Text(if (backgroundUri.isNullOrBlank()) "Выбрать изображение фона" else "Сменить изображение фона")
+                    }
+                }
+                if (sceneImageUri != null) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    sceneImageUri = ImageProcessor.removeUniformBackground(
+                                        context,
+                                        android.net.Uri.parse(sceneImageUri),
+                                    ).toString()
+                                } catch (error: Exception) {
+                                    // The dialog keeps the original image and the renderer remains usable.
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Удалить фон у изображения") }
+                }
                 ChoiceRow("Layout", layout.name.replace('_', ' '), SceneLayout.entries.map { it.name.replace('_', ' ') }) { choice ->
                     layout = SceneLayout.entries.first { it.name.replace('_', ' ') == choice }
                 }
@@ -776,6 +1084,7 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
                     scene.copy(
                         title = title,
                         narration = narration,
+                        imageUri = sceneImageUri,
                         durationSeconds = sceneDuration,
                         layout = layout,
                         animation = if (penTool == PenTool.MARKER) DrawingStyle.MARKER else DrawingStyle.PENCIL,
@@ -795,6 +1104,13 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
                         movementSmoothness = smoothness.toFloatOrNull()?.coerceIn(0f, 1f) ?: .72f,
                         naturalVariation = variation.toFloatOrNull()?.coerceIn(0f, .5f) ?: .12f,
                         penPauseMillis = pauseMillis.toIntOrNull()?.coerceIn(0, 1_000) ?: 90,
+                        textObjects = textObjects,
+                        imageObjects = imageObjects,
+                        backgroundMode = backgroundMode,
+                        gradientStart = gradientStart,
+                        gradientEnd = gradientEnd,
+                        backgroundUri = backgroundUri,
+                        transparentBackground = backgroundMode == BackgroundMode.TRANSPARENT,
                     ),
                 )
             }) { Text("Save") }

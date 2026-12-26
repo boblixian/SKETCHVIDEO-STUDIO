@@ -46,7 +46,7 @@ import com.boblixian.sketchvideo.data.ProjectRepository
 import com.boblixian.sketchvideo.data.StudioDatabase
 import kotlinx.coroutines.launch
 
-private enum class MainTab { PROJECTS, ASSISTANT, SETTINGS }
+private enum class MainTab { PROJECTS, ASSISTANT, MODELS, SETTINGS }
 
 @Composable
 fun SketchVideoApp() {
@@ -59,6 +59,7 @@ fun SketchVideoApp() {
     var activeProject by remember { mutableStateOf<String?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var appLanguage by remember { mutableStateOf(AppLanguageStore.get(context)) }
 
     if (activeProject != null) {
         ProjectEditor(
@@ -73,14 +74,24 @@ fun SketchVideoApp() {
             NavigationBar {
                 MainTab.entries.forEach { item ->
                     val label = when (item) {
-                        MainTab.PROJECTS -> "Projects"
-                        MainTab.ASSISTANT -> "AI assistant"
-                        MainTab.SETTINGS -> "Settings"
+                        MainTab.PROJECTS -> "Проекты"
+                        MainTab.ASSISTANT -> "AI-помощник"
+                        MainTab.MODELS -> "Модели ИИ"
+                        MainTab.SETTINGS -> "Настройки"
                     }
                     NavigationBarItem(
                         selected = item == tab,
                         onClick = { tab = item },
-                        icon = { Text(when (item) { MainTab.PROJECTS -> "▤"; MainTab.ASSISTANT -> "✦"; MainTab.SETTINGS -> "⚙" }) },
+                    icon = {
+                        Text(
+                            when (item) {
+                                MainTab.PROJECTS -> "▤"
+                                MainTab.ASSISTANT -> "✦"
+                                MainTab.MODELS -> "⇩"
+                                MainTab.SETTINGS -> "⚙"
+                            },
+                        )
+                    },
                         label = { Text(label) },
                     )
                 }
@@ -97,6 +108,10 @@ fun SketchVideoApp() {
             )
             MainTab.ASSISTANT -> AssistantScreen(
                 aiManager = aiManager,
+                modifier = Modifier.padding(padding),
+                onError = { error = it },
+            )
+            MainTab.MODELS -> ModelCatalogScreen(
                 modifier = Modifier.padding(padding),
                 onError = { error = it },
             )
