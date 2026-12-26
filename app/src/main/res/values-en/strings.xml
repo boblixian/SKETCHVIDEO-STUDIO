@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SketchVideo Studio</string>
+    <string name="projects">Projects</string>
+    <string name="assistant">AI Assistant</string>
+    <string name="models">AI Models</string>
+    <string name="settings">Settings</string>
+    <string name="create_project">Create project</string>
+    <string name="project_name">Project name</string>
+    <string name="video_topic">Video topic</string>
+    <string name="create">Create</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="save">Save</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="export">Export</string>
+    <string name="timeline">Timeline</string>
+    <string name="add_scene">Add scene</string>
+    <string name="add_text">Add text</string>
+    <string name="add_image">Add image</string>
+    <string name="background">Background</string>
+    <string name="transparent">Transparent</string>
+    <string name="color">Color</string>
+    <string name="gradient">Gradient</string>
+    <string name="remove_background">Remove background</string>
+    <string name="copy">Copy</string>
+    <string name="split">Split</string>
+    <string name="duplicate">Duplicate</string>
+    <string name="move_back">Move back</string>
+    <string name="move_forward">Move forward</string>
+    <string name="language">Language</string>
+    <string name="russian">Russian</string>
+    <string name="english">English</string>
+    <string name="fullscreen_preview">Fullscreen preview</string>
+    <string name="download">Download</string>
+    <string name="pause_download">Pause</string>
+    <string name="resume_download">Resume</string>
+    <string name="cancel_download">Cancel download</string>
+    <string name="remove_model">Remove model</string>
+    <string name="model_catalog">AI model catalog</string>
+    <string name="installed_models">Installed models</string>
+</resources>

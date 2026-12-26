@@ -1,0 +1,95 @@
+name: Android build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-35;google_apis;x86_64"
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Run unit tests and build debug APK
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
+      - name: Start Android emulator
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+          else
+            echo "KVM is unavailable; the x86_64 Android emulator cannot start."
+            exit 1
+          fi
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | avdmanager create avd --force --name handwriting-test --package "system-images;android-35;google_apis;x86_64" --device pixel_2 --path "$ANDROID_AVD_HOME/handwriting-test.avd"
+          avdmanager list avd
+          test -f "$ANDROID_AVD_HOME/handwriting-test.ini"
+          "$ANDROID_HOME/emulator/emulator" -avd handwriting-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/handwriting-emulator.log 2>&1 &
+          if ! timeout 180 adb wait-for-device; then
+            cat /tmp/handwriting-emulator.log
+            exit 1
+          fi
+          for attempt in $(seq 1 100); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell settings put global animator_duration_scale 0
+      - name: Render sample handwriting animations on Android
+        run: |
+          ./gradlew --no-daemon connectedDebugAndroidTest
+          mkdir -p app/build/handwriting-frame-data
+          adb pull /sdcard/Pictures/SketchVideoHandwriting app/build/handwriting-frame-data
+          mkdir -p app/build/handwriting-samples
+          for sample in app/build/handwriting-frame-data/SketchVideoHandwriting/sample_*; do
+            name="$(basename "$sample")"
+            ffmpeg -y -loglevel error -framerate 15 -i "$sample/frame_%03d.png" -c:v libx264 -pix_fmt yuv420p "app/build/handwriting-samples/$name.mp4"
+          done
+      - name: Verify APK signature and package
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.boblixian.sketchvideo'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SketchVideoStudio-Android-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SketchVideoStudio-Handwriting-samples
+          path: app/build/handwriting-samples/*.mp4
+          if-no-files-found: error
+          retention-days: 30
