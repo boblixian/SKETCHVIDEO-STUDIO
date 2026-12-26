@@ -141,7 +141,7 @@ fun SketchVideoApp() {
     error?.let { message ->
         AlertDialog(
             onDismissRequest = { error = null },
-            title = { Text("Something went wrong") },
+            title = { Text("Произошла ошибка") },
             text = { Text(message) },
             confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } },
         )
@@ -159,15 +159,15 @@ private fun ProjectsScreen(
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.size(22.dp))
         Text("SKETCHVIDEO", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text("Studio", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Text("Turn a clear idea into a hand-drawn story.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = .68f))
+        Text("Студия", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Text("Превратите идею в рукописную историю.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = .68f))
         Spacer(Modifier.size(20.dp))
         Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
-            Text("＋   Create a project")
+            Text("＋   Создать проект")
         }
         Spacer(Modifier.size(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Your projects", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text("Мои проекты", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             Text("${projects.size}", color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
         }
@@ -178,8 +178,8 @@ private fun ProjectsScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Column(Modifier.padding(20.dp)) {
-                    Text("Your next video starts here", fontWeight = FontWeight.SemiBold)
-                    Text("Create a project, add scenes, then export a 720p MP4.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f))
+                        Text("Начните своё первое видео", fontWeight = FontWeight.SemiBold)
+                    Text("Создайте проект, добавьте сцены и экспортируйте MP4.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f))
                 }
             }
         } else {
@@ -195,9 +195,9 @@ private fun ProjectsScreen(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(project.title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                                Text(project.topic.ifBlank { "No topic yet" }, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f))
+                                Text(project.topic.ifBlank { "Тема пока не указана" }, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f))
                             }
-                            TextButton(onClick = { onDelete(project) }) { Text("Delete") }
+                            TextButton(onClick = { onDelete(project) }) { Text("Удалить") }
                         }
                     }
                 }
@@ -212,14 +212,14 @@ private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, String) -
     var topic by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create a video project") },
+        title = { Text("Создать видеопроект") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Project name") }, singleLine = true)
-                OutlinedTextField(topic, { topic = it }, label = { Text("Video topic") }, minLines = 2)
+                OutlinedTextField(title, { title = it }, label = { Text("Название проекта") }, singleLine = true)
+                OutlinedTextField(topic, { topic = it }, label = { Text("Тема видео") }, minLines = 2)
             }
         },
-        confirmButton = { Button(onClick = { onCreate(title, topic) }) { Text("Create") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { Button(onClick = { onCreate(title, topic) }) { Text("Создать") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
 }

@@ -66,9 +66,9 @@ fun AiSettingsScreen(aiManager: AiManager, modifier: Modifier = Modifier, onErro
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Spacer(Modifier.size(20.dp))
-        Text("AI connections", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Подключения ИИ", fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Choose explicitly where prompts are sent. The offline writer never uses a network or API key.",
+            "Выберите источник для запросов. Офлайн-шаблоны не используют сеть и API-ключи.",
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = .68f),
         )
         LazyColumn(
@@ -105,7 +105,7 @@ fun AiSettingsScreen(aiManager: AiManager, modifier: Modifier = Modifier, onErro
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Provider", fontWeight = FontWeight.SemiBold)
+                        Text("Провайдер", fontWeight = FontWeight.SemiBold)
                         AiProvider.entries.forEach { item ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(
@@ -129,19 +129,19 @@ fun AiSettingsScreen(aiManager: AiManager, modifier: Modifier = Modifier, onErro
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Connection", fontWeight = FontWeight.SemiBold)
+                            Text("Подключение", fontWeight = FontWeight.SemiBold)
                             OutlinedTextField(
                                 endpoint,
                                 { endpoint = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Server URL") },
+                                label = { Text("Адрес сервера") },
                                 singleLine = true,
                             )
                             OutlinedTextField(
                                 model,
                                 { model = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Model name") },
+                                label = { Text("Название модели") },
                                 singleLine = true,
                             )
                             if (provider != AiProvider.OLLAMA) {
@@ -149,7 +149,7 @@ fun AiSettingsScreen(aiManager: AiManager, modifier: Modifier = Modifier, onErro
                                     apiKey,
                                     { apiKey = it },
                                     modifier = Modifier.fillMaxWidth(),
-                                    label = { Text(if (aiManager.hasApiKey(provider)) "API key (saved securely; blank keeps it)" else "API key") },
+                                    label = { Text(if (aiManager.hasApiKey(provider)) "API-ключ (сохранён; оставьте пустым для сохранения)" else "API-ключ") },
                                     visualTransformation = PasswordVisualTransformation(),
                                     singleLine = true,
                                 )
@@ -172,7 +172,7 @@ fun AiSettingsScreen(aiManager: AiManager, modifier: Modifier = Modifier, onErro
                                         }
                                     },
                                     enabled = !testing && !discovering,
-                                ) { Text(if (testing) "Checking…" else "Test & save") }
+                                ) { Text(if (testing) "Проверка…" else "Проверить и сохранить") }
                                 if (provider == AiProvider.OLLAMA || provider == AiProvider.OPENAI_COMPATIBLE) {
                                     OutlinedButton(
                                         onClick = {
@@ -191,7 +191,7 @@ fun AiSettingsScreen(aiManager: AiManager, modifier: Modifier = Modifier, onErro
                                             }
                                         },
                                         enabled = !discovering && !testing,
-                                    ) { Text(if (discovering) "Finding…" else "Find models") }
+                                    ) { Text(if (discovering) "Поиск…" else "Найти модели") }
                                 }
                             }
                             models.forEach { found ->
@@ -199,7 +199,7 @@ fun AiSettingsScreen(aiManager: AiManager, modifier: Modifier = Modifier, onErro
                             }
                             status?.let { Text(it, color = if (it.contains("success", true) || it.contains("found", true) || it.contains("ready", true)) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error) }
                             if (aiManager.hasApiKey(provider)) {
-                                TextButton(onClick = { showClear = true }) { Text("Remove saved connection and key") }
+                                TextButton(onClick = { showClear = true }) { Text("Удалить подключение и ключ") }
                             }
                         }
                     }
@@ -208,8 +208,8 @@ fun AiSettingsScreen(aiManager: AiManager, modifier: Modifier = Modifier, onErro
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Offline Script Writer", fontWeight = FontWeight.SemiBold)
-                            Text("Creates an editable scene outline on-device with no account, model download, network access, or subscription. This is a lightweight template writer, not a local language model.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f))
+                            Text("Офлайн-сценарист", fontWeight = FontWeight.SemiBold)
+                            Text("Создаёт редактируемый план сцен на устройстве без аккаунта, сети или подписки. Это встроенные шаблоны, а не работающая языковая модель.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f))
                         }
                     }
                 }
@@ -227,8 +227,8 @@ fun AiSettingsScreen(aiManager: AiManager, modifier: Modifier = Modifier, onErro
     if (showClear) {
         AlertDialog(
             onDismissRequest = { showClear = false },
-            title = { Text("Remove AI connection?") },
-            text = { Text("The saved endpoint, model, and encrypted API key will be removed from this device.") },
+            title = { Text("Удалить подключение ИИ?") },
+            text = { Text("Адрес сервера, модель и зашифрованный API-ключ будут удалены с устройства.") },
             confirmButton = {
                 Button(onClick = {
                     aiManager.clear()
@@ -237,9 +237,9 @@ fun AiSettingsScreen(aiManager: AiManager, modifier: Modifier = Modifier, onErro
                     model = ""
                     status = null
                     showClear = false
-                }) { Text("Remove") }
+                }) { Text("Удалить") }
             },
-            dismissButton = { TextButton(onClick = { showClear = false }) { Text("Keep") } },
+            dismissButton = { TextButton(onClick = { showClear = false }) { Text("Оставить") } },
         )
     }
 }
@@ -255,11 +255,11 @@ fun AssistantScreen(aiManager: AiManager, modifier: Modifier = Modifier, onError
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Spacer(Modifier.size(20.dp))
-        Text("AI assistant", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Current source: ${providerLabel(aiManager.provider())}", color = MaterialTheme.colorScheme.primary)
+        Text("AI-помощник", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Текущий источник: ${providerLabel(aiManager.provider())}", color = MaterialTheme.colorScheme.primary)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp)) {
-                Text(response ?: "Ask for a scene idea, an explanation, or a whiteboard script outline.", lineHeight = 24.sp)
+                Text(response ?: "Попросите добавить сцены, объяснение или план сценария.", lineHeight = 24.sp)
             }
         }
         Spacer(Modifier.weight(1f))
@@ -267,7 +267,7 @@ fun AssistantScreen(aiManager: AiManager, modifier: Modifier = Modifier, onError
             value = prompt,
             onValueChange = { prompt = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("What are you making a video about?") },
+            label = { Text("О чём должно быть видео?") },
             minLines = 2,
         )
         Button(
@@ -288,7 +288,7 @@ fun AssistantScreen(aiManager: AiManager, modifier: Modifier = Modifier, onError
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
         ) {
             if (working) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            else Text("Generate with ${providerLabel(aiManager.provider())}")
+            else Text("Создать через ${providerLabel(aiManager.provider())}")
         }
     }
 }
@@ -324,9 +324,9 @@ private fun LocalModelStorage(context: Context, onError: (String) -> Unit) {
     }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Local model files", fontWeight = FontWeight.SemiBold)
+            Text("Локальные файлы моделей", fontWeight = FontWeight.SemiBold)
             Text(
-                "GGUF storage and size estimates are provided for preparation only. A llama.cpp inference runtime is not included in this Android build, so imported files cannot currently run as an on-device model.",
+                "Файлы GGUF сохраняются на устройстве. Встроенный движок inference ещё не включён в этой сборке: импортированный файл нельзя запускать до появления совместимого llama.cpp-модуля.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = .68f),
             )
@@ -369,17 +369,17 @@ private fun uniqueFile(directory: File, original: String): File {
 }
 
 private fun providerLabel(provider: AiProvider): String = when (provider) {
-    AiProvider.OFFLINE -> "Offline writer"
+    AiProvider.OFFLINE -> "Офлайн-сценарист"
     AiProvider.OPENAI_COMPATIBLE -> "OpenAI-compatible"
-    AiProvider.OLLAMA -> "Ollama server"
+    AiProvider.OLLAMA -> "Сервер Ollama"
     AiProvider.GEMINI -> "Google Gemini"
     AiProvider.ANTHROPIC -> "Anthropic Claude"
 }
 
 private fun providerHint(provider: AiProvider): String = when (provider) {
-    AiProvider.OFFLINE -> "On-device outline templates · no model or key"
-    AiProvider.OPENAI_COMPATIBLE -> "OpenAI, OpenRouter, or a custom HTTPS endpoint"
-    AiProvider.OLLAMA -> "Your Ollama server on a local network"
+    AiProvider.OFFLINE -> "Шаблоны на устройстве · без модели и ключа"
+    AiProvider.OPENAI_COMPATIBLE -> "OpenAI, OpenRouter или пользовательский HTTPS-сервер"
+    AiProvider.OLLAMA -> "Ollama в локальной сети"
     AiProvider.GEMINI -> "Google Generative Language API"
     AiProvider.ANTHROPIC -> "Anthropic Messages API"
 }

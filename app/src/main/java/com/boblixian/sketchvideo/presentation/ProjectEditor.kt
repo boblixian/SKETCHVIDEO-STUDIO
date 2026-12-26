@@ -117,7 +117,7 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
     var pendingExportWidth by remember { mutableStateOf(1280) }
     var pendingExportHeight by remember { mutableStateOf(720) }
     var pendingExportFps by remember { mutableStateOf(24) }
-    var saveStatus by remember { mutableStateOf("Saved") }
+    var saveStatus by remember { mutableStateOf("Сохранено") }
     var saveRevision by remember { mutableStateOf(0) }
     val saveMutex = remember { Mutex() }
 
@@ -150,10 +150,10 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
         scope.launch {
             try {
                 saveMutex.withLock { repository.saveScenes(current, updated) }
-                if (revision == saveRevision) saveStatus = "Saved"
+                if (revision == saveRevision) saveStatus = "Сохранено"
             } catch (exception: Exception) {
                 if (revision == saveRevision) {
-                    saveStatus = "Save failed"
+                    saveStatus = "Не сохранено"
                     error = exception.message ?: "Could not save scene changes."
                 }
             }
@@ -166,10 +166,10 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
         scope.launch {
             try {
                 saveMutex.withLock { repository.save(updated) }
-                if (revision == saveRevision) saveStatus = "Saved"
+                if (revision == saveRevision) saveStatus = "Сохранено"
             } catch (exception: Exception) {
                 if (revision == saveRevision) {
-                    saveStatus = "Save failed"
+                    saveStatus = "Не сохранено"
                     error = exception.message ?: "Could not save the project."
                 }
             }
@@ -291,7 +291,7 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onBack) { Text("← Projects") }
                     Spacer(Modifier.weight(1f))
-                    Text(saveStatus.uppercase(), color = if (saveStatus == "Save failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(saveStatus.uppercase(), color = if (saveStatus == "Не сохранено") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
             item {
@@ -299,22 +299,22 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
                     value = current.title,
                     onValueChange = { saveProject(current.copy(title = it.take(100))) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Project title") },
+                    label = { Text("Название проекта") },
                     singleLine = true,
                 )
                 OutlinedTextField(
                     value = current.topic,
                     onValueChange = { saveProject(current.copy(topic = it)) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Topic (optional)") },
+                    label = { Text("Тема (необязательно)") },
                     singleLine = true,
                 )
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Live preview · stroke-by-stroke", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("Предпросмотр · от руки", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     TextButton(onClick = { previewPlaying = !previewPlaying }) {
-                        Text(if (previewPlaying) "Pause" else "Replay writing")
+                        Text(if (previewPlaying) "Пауза" else "Повторить письмо")
                     }
                 }
                 PreviewCard(
@@ -332,16 +332,16 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
                             previewSceneId = newScene.id
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text("＋ Add scene") }
+                    ) { Text("＋ Добавить сцену") }
                     OutlinedButton(onClick = { imageTarget = scenes.lastOrNull()?.id; imagePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }) {
-                        Text("＋ Image")
+                        Text("＋ Изображение")
                     }
                 }
                 OutlinedButton(
                     onClick = { scriptPicker.launch(arrayOf("text/plain", "text/markdown", "text/*")) },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Import your script · blank lines split scenes") }
+                ) { Text("Импортировать сценарий · пустые строки разделяют сцены") }
                 TextButton(
                     onClick = {
                         scope.launch {
@@ -359,11 +359,11 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
                         }
                     },
                     enabled = !busy,
-                ) { Text(if (busy) "Creating optional AI outline…" else "Optional: create an AI outline") }
+                ) { Text(if (busy) "Создаётся план ИИ…" else "Создать план ИИ") }
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Timeline · ${scenes.size} scenes · ${scenes.sumOf { it.durationSeconds.coerceIn(2, 60) }} sec", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Монтаж · ${scenes.size} сцен · ${scenes.sumOf { it.durationSeconds.coerceIn(2, 60) }} сек", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                 }
                 if (scenes.isEmpty()) {
@@ -401,7 +401,7 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
                     onClick = { showExportSettings = true },
                     enabled = scenes.isNotEmpty() && workInfo?.state != WorkInfo.State.RUNNING,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                ) { Text("Export ${exportResolution} · $exportFps MP4") }
+                ) { Text("Экспорт ${exportResolution} · $exportFps MP4") }
             }
         }
     }
@@ -419,16 +419,16 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
     if (showExportSettings) {
         AlertDialog(
             onDismissRequest = { showExportSettings = false },
-            title = { Text("Export settings") },
+            title = { Text("Настройки экспорта") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Choose the size and smoothness of your finished video.")
-                    ChoiceRow("Resolution", exportResolution, listOf("720p", "1080p")) { exportResolution = it }
-                    ChoiceRow("Frame rate", exportFps, listOf("24 fps", "30 fps")) { exportFps = it }
-                    Text("Total length: ${scenes.sumOf { it.durationSeconds.coerceIn(2, 60) }} sec")
+                    Text("Выберите разрешение и частоту кадров готового видео.")
+                    ChoiceRow("Разрешение", exportResolution, listOf("720p", "1080p")) { exportResolution = it }
+                    ChoiceRow("Частота кадров", exportFps, listOf("24 fps", "30 fps")) { exportFps = it }
+                    Text("Общая длительность: ${scenes.sumOf { it.durationSeconds.coerceIn(2, 60) }} сек")
                 }
             },
             confirmButton = {
@@ -438,15 +438,15 @@ fun ProjectEditor(projectId: String, repository: ProjectRepository, onBack: () -
                     pendingExportFps = exportFps.substringBefore(' ').toInt()
                     showExportSettings = false
                     outputPicker.launch("${current.title.ifBlank { "sketchvideo" }.replace(Regex("[^A-Za-z0-9_-]"), "_")}.mp4")
-                }) { Text("Choose file") }
+                }) { Text("Выбрать файл") }
             },
-            dismissButton = { TextButton(onClick = { showExportSettings = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showExportSettings = false }) { Text("Отмена") } },
         )
     }
     error?.let { message ->
         AlertDialog(
             onDismissRequest = { error = null },
-            title = { Text("Could not complete action") },
+            title = { Text("Не удалось выполнить действие") },
             text = { Text(message) },
             confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } },
         )
@@ -802,10 +802,10 @@ private fun SceneCard(
             }
             Text(scene.narration.ifBlank { "No narration yet." }, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f), maxLines = 2)
             Row {
-                TextButton(onClick = onEdit) { Text("Edit scene") }
-                TextButton(onClick = onImage) { Text(if (scene.imageUri == null) "＋ Image" else "Replace image") }
-                TextButton(onClick = onDuplicate) { Text("Duplicate") }
-                TextButton(onClick = onDelete) { Text("Delete") }
+                TextButton(onClick = onEdit) { Text("Редактировать") }
+                TextButton(onClick = onImage) { Text(if (scene.imageUri == null) "＋ Изображение" else "Сменить") }
+                TextButton(onClick = onDuplicate) { Text("Дублировать") }
+                TextButton(onClick = onDelete) { Text("Удалить") }
             }
         }
     }
@@ -852,16 +852,30 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
             backgroundMode = BackgroundMode.IMAGE
         }
     }
+    val overlayImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            imageObjects = imageObjects + ImageOverlay(
+                id = UUID.randomUUID().toString(),
+                uri = uri.toString(),
+                x = .5f,
+                y = .5f,
+                durationMillis = scene.durationSeconds * 1_000L,
+            )
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit scene") },
+        title = { Text("Редактирование сцены") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(title, { title = it.take(100) }, label = { Text("Title") }, singleLine = true)
-                OutlinedTextField(narration, { narration = it.take(5000) }, label = { Text("Narration") }, minLines = 3)
+                OutlinedTextField(title, { title = it.take(100) }, label = { Text("Заголовок") }, singleLine = true)
+                OutlinedTextField(narration, { narration = it.take(5000) }, label = { Text("Текст/озвучка") }, minLines = 3)
                 Text("Текстовые объекты", fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(
                     newOverlayText,
@@ -894,6 +908,32 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
                     OutlinedButton(onClick = {
                         textObjects = textObjects.dropLast(1)
                     }) { Text("Удалить") }
+                }
+                Text("Слои изображений", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { overlayImagePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }) {
+                        Text("Добавить изображение")
+                    }
+                    OutlinedButton(onClick = { imageObjects = imageObjects.dropLast(1) }) {
+                        Text("Удалить последнее")
+                    }
+                }
+                imageObjects.forEachIndexed { imageIndex, overlay ->
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Изображение ${imageIndex + 1}", Modifier.weight(1f))
+                            OutlinedButton(onClick = {
+                                imageObjects = imageObjects.toMutableList().apply {
+                                    this[imageIndex] = overlay.copy(scale = (overlay.scale - .1f).coerceAtLeast(.5f))
+                                }
+                            }) { Text("−") }
+                            OutlinedButton(onClick = {
+                                imageObjects = imageObjects.toMutableList().apply {
+                                    this[imageIndex] = overlay.copy(scale = (overlay.scale + .1f).coerceAtMost(3f))
+                                }
+                            }) { Text("+") }
+                        }
+                    }
                 }
                 textObjects.forEachIndexed { overlayIndex, overlay ->
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
@@ -1113,21 +1153,21 @@ private fun SceneEditDialog(scene: StudioScene, onDismiss: () -> Unit, onSave: (
                         transparentBackground = backgroundMode == BackgroundMode.TRANSPARENT,
                     ),
                 )
-            }) { Text("Save") }
+            }) { Text("Сохранить") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
 }
 
 private val SCENE_COLORS = listOf("#FFFFFF", "#F4EBDD", "#E9F1FF", "#141820", "#172A20")
 
 private fun colorLabel(value: String): String = when (value) {
-    "#FFFFFF" -> "White"
-    "#F4EBDD" -> "Warm paper"
-    "#E9F1FF" -> "Cool paper"
-    "#141820" -> "Midnight"
-    "#172A20" -> "Forest"
-    else -> "White"
+    "#FFFFFF" -> "Белый"
+    "#F4EBDD" -> "Тёплая бумага"
+    "#E9F1FF" -> "Холодная бумага"
+    "#141820" -> "Ночной"
+    "#172A20" -> "Лесной"
+    else -> "Белый"
 }
 
 @Composable
